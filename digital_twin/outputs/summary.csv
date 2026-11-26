@@ -1,0 +1,10 @@
+scenario,what_happened,key_number,final_x_m,final_y_m,final_heading_deg,estimate_error_cm,duration_s
+drive_30cm,"Ended by: encoders reached the distance at t = 3.74 s. The robot centre really travelled **28.6 cm** of 30 cm (error -1.4 cm).","28.6 cm of 30 cm, 14.2 deg drift",-0.0351758726257681,0.233205135962899,104.160476100397,0.0974067149233888,4.98
+drive_30cm_timed,"Ended by: time at t = 2.90 s. The robot centre really travelled **21.1 cm** of 30 cm (error -8.9 cm).","21.1 cm of 30 cm, 10.5 deg drift",-0.0192193244689455,0.160069051734473,100.454933838411,8.86181269710548,4.14
+turn_90,"Ended by: gyro reached the angle at t = 1.72 s. Really turned **91.1 deg** of 90 (error +1.1 deg).","91.1 deg of 90",0,0,91.0947725190758,0,2.96
+turn_90_timed,"Ended by: time at t = 1.26 s. Really turned **55.9 deg** of 90 (error -34.1 deg).","55.9 deg of 90",0,0,55.8819126959834,0,2.5
+obstacle_stop,"Stopped by the front sonar at t = 1.58 s with the filtered reading at 19.6 cm; after coasting the real gap to the book was **17.0 cm** (limit 20 cm).","real gap 17.0 cm",0.0684697792385246,0,0,0.0404224629678405,7
+edge_stop,"The front IR first saw no desk at t = 4.26 s; the debounced reading stopped the move at t = 4.28 s (20 ms later).","centre 7.2 cm from edge",0.727989415745446,-0.3,0,0.145145373776593,5.54
+stuck_wheel,"The left wheel jammed at t = 1.00 s; the program stopped at t = 1.80 s (**0.80 s** later, STUCK_AFTER_S = 0.8).","found after 0.80 s, 46 deg pivot",-0.0185143917753703,0.0414126390725075,136.256837446237,0.0404153184827599,3.02
+face_user,"4 turns toward the person. Each turn started 1.3-3.7 s after the person moved out of the +-10 deg band.","4 turns, 58 % facing",0,0,-100.816087007795,0,22
+go_to_cup,"`go to the cup`: arrived: cup 22 cm in front of me at t = 15.1 s, using 4 turns and 2 drives.","cup gap 21.0 cm, home 1.9 cm",-0.334266350387243,-0.0598812129346274,-135.022408667854,0.079660984040093,23.78

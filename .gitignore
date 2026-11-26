@@ -11,6 +11,8 @@ e2e_results/
 benchmarks/data/
 benchmarks/results/
 outputs/
+# the digital twin's graphs, animations and observations are kept (written by run_simplified_twin)
+!digital_twin/outputs/
 digital_twin/results/*
 !digital_twin/results/README.md
 robot_shell_settings*.json
