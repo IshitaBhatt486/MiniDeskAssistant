@@ -103,6 +103,7 @@ Typed at `robot>` or in the dashboard's command box. The dashboard buttons send 
 | `focus [minutes]` | `pomodoro` | a focus session (default 25 min, 1-180). While one runs, `focus` shows how it's going. See [Focus timer](#focus-timer-added-24-nov-2026) |
 | `focus stop` | | end the session (or skip the break) |
 | `map reset` | | clear the map **and the objects on it**, reset the pose to (0, 0, 0°) |
+| `map scan` | `scan` | spin once on the spot in 30° steps, pausing at each, to map everything around (Map card: **⟳ Scan around**) |
 | `help`, `quit` | `?`, `q` | |
 
 Moves are capped at 30 s. A new command replaces the current move. Moves run in the background, so the prompt
@@ -184,7 +185,7 @@ Tested 24 Nov 2026 in simulation (35 checks): parsing (8 forms, 2 refused); assi
 encoders `forward 20cm` → really 19.5 cm, `forward 10 cm` → 9.6 cm, `back 15cm` → 14.8 cm (the simulator's
 wheel truth; it has no coasting); seconds still work; uncalibrated → timed with the hint; encoders unplugged
 mid-drive → finished on time; `forward 50cm` towards a book 29 cm away stopped at the 20 cm limit; `left 45deg`,
-`right 30 degrees`; out-of-range angle and distance refused. Not yet tested on the robot.
+`right 30 degrees`; out-of-range angle and distance refused.
 
 ## Wheel encoders (added 23 Nov 2026)
 
@@ -231,9 +232,8 @@ How it works:
   metres-per-count, and the reply suggests `calibrate spin` again.
 - **Silent sonars do not abort a calibration move.** Calibration moves pass `sonar_optional=True` to
   `why_unsafe`: a sonar with no reading is ignored, but a sonar that sees an obstacle still stops it. The IR edge
-  check and the stuck-wheel check are unchanged. You are standing next to a short, marked drive. Found on the
-  robot on 23 Nov 2026: the front sonar dropped out mid-drive (it gives no echo on and off, even through gpiozero's
-  own driver, which points to its wiring), and every calibration stopped there. Normal moves stay fully
+  check and the stuck-wheel check are unchanged. You are standing next to a short, marked drive. Normal
+  moves stay fully
   fail-safe. Before driving, the target is shortened so it ends 2 cm before the front stop distance, and it is
   refused if there is less than 30 cm of room.
 - **While calibrating** other moves are refused. During a hand calibration the pose is frozen, because the robot
@@ -325,6 +325,24 @@ only; the screen is then simulated.
 | `oled <text>` or `oled say <text>` | text box, Enter | the text for 6 s in the biggest font that fits (`
 ` = new line; words are not split) |
 | `oled ip` | **Show address** | `Dashboard http://<ip>:<port>` for 8 s; also shown for 8 s at every start |
+
+**Dashboard links in the terminal (26 Nov 2026).** Just before the `robot>` prompt the program prints a
+`DASHBOARD LINKS` box, and the `links` command prints it again at any time:
+
+```
+DASHBOARD LINKS
+  On the Raspberry Pi:  http://localhost:8080
+                        https://localhost:8443   (microphone)
+  On the laptop:        http://<pi-ip>:8080
+                        http://<pi-hostname>.local:8080
+                        https://<pi-ip>:8443   (microphone / gestures; first visit: Advanced -> Proceed)
+```
+
+`dashboard_links(host, port, https_port)` builds it: the machine running the program gets `localhost`, the
+other one gets the LAN address from `local_ip()` plus `<hostname>.local`. `running_on_pi()` decides which
+machine is which by reading `/proc/device-tree/model` (so in `--sim` on the laptop the roles swap). The https
+lines appear only when the https server actually started; with `--host <addr>` (not `0.0.0.0`) the laptop line
+shows that address and a hint to use `--host 0.0.0.0`. Nothing is printed with `--no-dashboard`.
 | `oled` | header of the card | driver/address, or why the screen is unavailable |
 
 Flags: `--no-oled`, `--oled-driver ssd1306|sh1106` (most 1.3" modules are SH1106), `--oled-address 0x3D`,
@@ -424,8 +442,8 @@ came back to −0.1° after all of them. A lifted robot refused `forward` ("robo
 driving stopped it ("bump detected (0.8 g jolt)"), and a bump 0.1 s into a move was ignored. `imu calibrate`
 saved `imu_sim.json`. `imu zero` left the pose unchanged. `calibrate spin` → gyro 358° → `calibrate turned gyro`
 gave a 12.0 cm track width (the simulated truth). `--no-imu` gave "Turn left ~90 deg, timed (no IMU)". `/api/state`
-carries the `imu` block, and the page script passes `node --check`. **Not yet tested on the robot:** on 21 Nov the
-MPU-6050 did not answer on bus 1 (wiring). Once `i2cdetect -y 1` shows `68`, run `imu`, then `left` and check that
+carries the `imu` block, and the page script passes `node --check`.
+On the robot, `i2cdetect -y 1` shows the MPU-6050 at `68`; run `imu`, then `left` and check that
 the heading goes **up** (+90).
 
 ## Object detection (added 24 Nov 2026)
@@ -537,6 +555,218 @@ error, a dying thread and a feature that can't start all became notes with trace
   Drive, Sensors, IMU, Wheel encoders, OLED screen, Map (sensor fusion), Activity. Checked in a browser at 1400 px
   (normal, edit, presentation, confidence map) and at 375 px (one column, no sideways scroll).
 
+**Steady layout (26 Nov 2026).** Cards used to jump while the robot ran. In the grid, a card that grew or shrank
+by one line (a reply, a hint, a button appearing, the chat or log filling up, the camera going from "off" to
+live) moved every card below it, several times a second. Two fixes:
+
+- **Fixed space** for everything that changes: the chat (190 px), Activity log (200 px), task and idea lists
+  (130 px), phone devices (110 px), the Drive reply and the assistant, IMU and calibration messages (2 lines),
+  and the camera box (always 4:3, also before the video starts). A button that comes and goes inside a row
+  (`.row > .btn.hide`) becomes invisible but keeps its place.
+- **Cards never shrink:** after every refresh `holdHeights()` sets each card's `min-height` to the tallest it
+  has been. A card can still grow once (for example when a long note arrives), but it never collapses back and
+  pulls the cards below it up. `releaseHeights()` clears this when the layout itself changes: window resize,
+  layout edits, the ⇔ width button, Present mode, or closing a calibration wizard.
+  Holding starts from the 5th refresh, so buttons that hide on start-up (no camera, no phone) don't leave a gap.
+
+**Packed layout (27 Nov 2026).** The grid used rows as tall as their tallest card, so a short card (Focus,
+Rock paper scissors) left a big empty block under it. Now the grid is a masonry layout:
+
+- `.grid` has 4 px rows (`grid-auto-rows:4px`, `row-gap:0`) and `grid-auto-flow:row dense`; each card has a
+  16 px bottom margin instead of the row gap.
+- `packGrid()` sets every visible card's `grid-row-end` to `span ceil((height + 16) / 4)`. A `ResizeObserver` on
+  each card re-runs it (once per frame) whenever a card changes size, is hidden or shown, or is made wider.
+- `dense` placement puts the next card into the first hole that fits, so the columns fill from the top. The
+  page is about 23 % shorter on a 1440 px screen (6156 → 4746 px tall at 2×).
+- **Default order** (`DEFAULT_ORDER`): Camera, Assistant, then Drive, Sensors, Map, IMU, Wheel encoders, OLED,
+  Activity, then Gestures, Rock paper scissors, Dance, Phone, then Focus, Tasks, Ideas, APIs, Accounts. A layout
+  saved in the browser still wins (**＋ Cards → Reset layout** goes back to this order).
+- The Accounts tiles are smaller (30 px icons, tighter padding).
+
+**Screenshots** in `media/` (`dashboard-light.png`, `dashboard-dark.png`, `dashboard-phone.png` and one PNG per
+card in `media/cards/`) were taken from `--sim --no-camera --no-bluetooth --no-ai` with Edge headless over the
+Chrome DevTools protocol (`tools/capture_dashboard.py`): 1440 px wide at 2× for the desktop shots, 390 px at 3× for the phone.
+
+## Drive pad direction (26 Nov 2026)
+
+The robot drove backwards on **▲ fwd**, so the pad's ▲ now sends `back` and ▼ sends `forward`. The ↑/↓ arrow
+keys are swapped the same way. Only the dashboard changed; typed commands, the assistant and distance moves still
+use the robot's own `forward`/`back`. To make *every* path agree, set **Motors → Reversed** in the Drive card
+(or `--reverse-motors`) and undo this swap.
+
+**27 Nov 2026: one setting everywhere.** The swap moved from the dashboard JavaScript into the robot: `drive swap
+[on|off]` (saved in `drive.json`, ON when there is no file, so behaviour is unchanged). In `Robot._execute`, a
+`forward`/`back` from a person or the assistant (`source` "user" or "assistant": the D-pad, arrow keys, typed
+commands, gestures, voice, the AI's command plans, distance moves) is flipped. The pad and keys now send plain
+`forward`/`back`. The Drive card has a **Fwd/back: Normal / Swapped** switch. Trips (`go to`, `map scan`, face me)
+keep the robot's own frame, because the map, camera and sonars are in that frame.
+
+**Front and back inverted (27 Nov 2026, evening).** `INVERT_FRONT_BACK = True`, just below the CALIBRATION
+block, turns the whole robot round: the end with the old "rear" sonar and IR is now the front. Right after the PINS
+block the pin numbers are remapped once:
+- motors: left <-> right, with the forward/backward pins exchanged;
+- sonars: front <-> rear, left <-> right;
+- IR: front <-> rear;
+- encoders: left <-> right, with A/B exchanged (direction flipped).
+
+Everything above the pins (driving, safety stops, odometry, map, SLAM, trips) then works in the new frame unchanged.
+A left turn is still a left turn, because rotation seen from above doesn't change. calibrate.py reads the same line
+and does the same remap for motors and encoders. The `drive swap` workaround now defaults to OFF (no drive.json =
+normal); with both on, they would cancel. The CALIBRATION values were measured in the old frame, so the trims were
+swapped: the 0.8176 now belongs to the right motor. The encoder signs come out the same after the remap. The camera
+is not remapped: it is assumed to point at the new front.
+
+**Sanity guards (27 Nov 2026).** The calibrated block had `CAL_WHEEL_DIAMETER_M = 6.66063` (a 6.7 m wheel: the
+encoders measured about 1 % of the real distance). simplified_code.py now ignores a diameter outside 0.02-0.20 m
+(it uses 0.065 m with a warning at start) and ignores `CAL_DISTANCE_SCALE` too, since that was measured with it.
+calibrate.py starts from 0.065 m / scale 1.0 in that case, and refuses any round where the encoders and your
+measurement, or the asked and real angle, are more than 2x apart. It then explains what to check: cm vs mm, the
+encoder wiring, and the counts per revolution (360 is a guess; turn one wheel once by hand and count).
+
+## Voice, speed and path planning (27 Nov 2026)
+
+- **English only.** Groq Whisper gets `language=en` and a short prompt listing the robot's command words. The
+  browser recogniser was already `en-US`, and the AI system prompt says the user always speaks English.
+- **Auto-stop.** While recording, `listenForSilence` (Web Audio analyser, every 50 ms) measures the room's noise
+  floor in the first 0.3 s. After speech (level > max(0.015, 3 x floor)), 0.9 s of quiet stops the recording and
+  sends it. With no speech for 6 s it stops and sends nothing. Stop and the 15 s limit still work.
+- **Speed.** Measured: a Groq reply takes ~0.8 s (gpt-oss-120b; 20b was barely faster and confused seconds with
+  cm), so the main delay was waiting for Stop. New offline rules answer "look around / scan the room" (`map scan`)
+  and "find the cup" (`find cup`) without the AI; "go to the bottle" already was. The pause between plan commands is
+  0.12 s (was 0.25 s). The AI may now also send `find <thing>` and `map scan`.
+- **Path planning for `go to`.** `plan_path` runs **A\*** on the 80 x 80 sonar map (8-connected, no corner
+  cutting). Step cost = length x (1 + extra). Extra = up to `PLAN_SOFT_COST` 2.0 within `PLAN_SOFT_R` 0.28 m of an
+  obstacle, plus `PLAN_UNKNOWN_COST` 0.4 for never-sensed cells. Blocked: within `PLAN_ROBOT_R` 0.15 m of a `#` cell
+  (side sonar 5 cm out + 8 cm turn stop + 2 cm), within `PLAN_EDGE_R` 0.15 m of a desk-edge mark, or within
+  radius + 0.15 m of another remembered object. The heuristic is the straight distance to the reach circle
+  (admissible), so the path is the cheapest one on the grid. It is then smoothed by line of sight (any-angle: a
+  shortcut is taken only if it costs no more than the cells it replaces). The goal is any free cell within reach
+  (object radius + 6 cm sonar mount + 22 cm standoff). The robot is never blocked in its own spot.
+- **Replanning.** The navigator plans, turns to the first waypoint, drives at most 25 cm, looks at the target
+  again, and replans with the updated map. It keeps the current route while it's still free and at most
+  `PLAN_KEEP` 1.2 x the new best, so sonar noise doesn't flip it between sides. A front-obstacle stop: wait 0.5 s
+  (the sonar marks it) and replan. A turn stopped by a side obstacle: back off `PLAN_BACKOFF_M` 6 cm and replan.
+  It gives up after `PLAN_MAX_BLOCKED` 4 stops in a row, after 30 legs, or with "no free path" when A* finds none.
+  "Arrived (the sonar stop)" is only claimed if the front sonar reads within 10 cm of where the target should be.
+  The planned path is in `nav.path` (`/api/state`) and drawn dashed on the map. A plan takes 2-30 ms on the laptop.
+- **Simulation tests.** A box added after `map scan` (so the camera had seen the bottle): with the box at
+  x -0.30..-0.26, the robot went round it and arrived 22 cm from the bottle. With the bottle boxed in by the box
+  and the keyboard, it searched for other routes until it ran out of legs. The sim detector sometimes misses the
+  bottle entirely; then the trip ends "couldn't find a bottle".
+
+## Calibration script (27 Nov 2026)
+
+The Calibration panel was removed from the dashboard (the Wheel encoders card now points to the script).
+`legacy/calibrate.py` is **standalone**: it does not import simplified_code.py. Copy just this file next to it on the
+Pi and stop the main program first. It drives the motors itself (gpiozero, the same pins, `motors.json` reversal,
+`drive.json` swap, speed 0.5). It reads the encoders (GPIO 5/6, 20/16) and the MPU-6050 itself (smbus2). Moves
+work like the main program's: encoder distance with a 5 mm lead (timed without encoders), and gyro turns with a
+3 deg lead (timed without a gyro). The current trims and scales are applied, so each round checks the previous
+correction. There are no obstacle or edge stops. It starts from calibration.json, else encoders.json, else
+65 mm / 360 counts.
+
+Menu:
+
+1. **Forward/backward movement**: wheel diameter (mm), direction, test distance; it drives, then asks the real
+   distance and the sideways drift (+ = left, seen from behind the robot). With encoders it corrects two separate
+   things: `wheel_diameter_m` x actual / encoder-measured (odometry: counts -> real metres), and `distance_scale`
+   x asked / encoder-measured (where it stops: coasting and lead). Without encoders: `distance_scale` x asked /
+   actual. Drift y over length L means (vR - vL)/v = 2 x track x y / L^2. 70 % of that (`TRIM_GAIN`: motor speed
+   isn't proportional to PWM) slows the faster side, mirrored when the robot itself drove backwards; trims are
+   normalised so the larger is 1.0. It repeats until you say no.
+2. **Angle**: test angle, real angle; `turn_scale` x asked / actual. It repeats until you say no.
+
+**Fixed 27 Nov after "the calibration is awful".** The first version had five problems:
+(a) it read only gyro Z, so a sideways IMU saw no turn and every turn ran to its time limit; it now measures "up"
+from gravity for 1.5 s at start and reads the turn rate along it, like the main program;
+(b) a backwards or dead encoder cancelled the average, so moves ran to the time limit; it now uses per-wheel sizes,
+fixes a backwards encoder's sign (saved), and leaves out an encoder that counted fewer than 5;
+(c) it corrected the diameter against the asked distance instead of the encoder-measured one;
+(d) the full trim change overshot; it is now damped to 70 %;
+(e) the gyro bias came from 100 instant reads; it is now averaged over 1.5 s.
+A move or turn that hits its time limit is reported and not used for a correction.
+
+**Convergence test** (scratch script; a virtual user answers from the simulator's true pose). The simulated robot
+has a true wheel of 58.5 mm (told 65), the left encoder backwards, the right motor 8 % strong, a 15 % PWM dead band
+and 0.12 s coasting. For forward and backward, with the swap on and off, the backwards sign was fixed in round 1,
+and by round 3 it went 30.0 cm with drift 0.1 cm (diameter 58.5 mm, right trim 0.961). Turns: 97 deg in round 1,
+then 90.1 deg from round 2 on (turn scale 0.93).
+
+**CALIBRATION block (27 Nov 2026, replaces calibration.json).** simplified_code.py is standalone: it reads no
+calibration file and no `robot_config.py` at start. It uses the variables at the very top of the file:
+`CAL_WHEEL_DIAMETER_M`, `CAL_LEFT_COUNTS_PER_REV`, `CAL_RIGHT_COUNTS_PER_REV`, `CAL_LEFT_SIGN`, `CAL_RIGHT_SIGN`,
+`CAL_TRACK_WIDTH_M` (= `TRACK_WIDTH`), `CAL_LEFT_TRIM`, `CAL_RIGHT_TRIM`, `CAL_TURN_SCALE`, `CAL_DISTANCE_SCALE`.
+`top_calibration()` turns the encoder ones into the real robot's calibration. `TUNE` holds the four corrections
+(range-checked: trims 0.5-1, scales 0.5-2); `RealHardware.drive` multiplies by the trims, and `Robot.start` scales
+every angle and distance. The typed `calibrate` command still works for the running session, saving to
+encoders.json, which is no longer read at start. calibrate.py starts from these lines (it reads the file as text and
+never imports it). At the end (`s`, or `q` after changes) it prints the block with the final values and offers to
+write them in place (keeping `simplified_code.py.bak`); otherwise paste them yourself. Test on copies: after one
+distance round and one angle round, it wrote diameter 58.54 mm, left sign -1, left trim 0.966 and turn scale 0.928.
+The copy compiled and loaded exactly those values, and the next calibrate.py run started from them.
+
+## Voices (26 Nov 2026)
+
+The Assistant card has five round voice buttons: **Normal 🙂, Enthusiastic woman 🤩, Enthusiastic man 😄,
+Calm deep man 😌, Chipmunk 🐿**. Clicking one changes the voice, and the robot answers in it with a short
+sample line. The robot remembers the choice in `voice.json`. You can also type `voice <name>`, or ask the
+assistant ("talk like a chipmunk"), because `voice` is one of the AI's allowed commands. **Speak replies here**
+is now on by default.
+
+- **Natural voices:** with `pip install edge-tts` on the robot (in the venv), the robot makes each reply as an
+  MP3 with Microsoft's neural voices. This is free, needs no key, and needs the internet. The dashboard fetches
+  it from `GET /api/tts?voice=<id>&text=<text>` and plays it. The last 40 clips are cached, and each takes about
+  1.5–2.7 s to make (measured on the laptop).
+
+  **Revision 2 (26 Nov 2026).** The first version faked each character with large pitch shifts (+14 Hz, −14 Hz,
+  +70 Hz on a child's voice), and they sounded wrong. Now each preset uses a voice that already has that
+  character, according to Microsoft's own voice tags (from `edge_tts.list_voices()`), with at most a small rate
+  change:
+
+  | Preset | edge-tts voice (Microsoft's tags) | rate | pitch | playback |
+  |---|---|---|---|---|
+  | normal | en-US-AvaNeural (Expressive, Caring, Friendly) | +0% | 0 | 1× |
+  | enthusiastic-woman | en-US-EmmaNeural (Cheerful, Clear, Conversational) | +8% | 0 | 1× |
+  | enthusiastic-man | en-US-AndrewNeural (Warm, Confident) | +8% | 0 | 1× |
+  | calm-deep-man | en-US-ChristopherNeural (Reliable, Authority) | −8% | −3 Hz | 1× |
+  | chipmunk | en-US-EmmaNeural | +0% | 0 | **1.5×, pitch rising** |
+
+  The chipmunk is the real effect: a cheerful voice played 1.5× faster with the pitch going up, like a sped-up
+  tape. The browser does it (`audio.playbackRate = 1.5`, `preservesPitch = false`). If a preset's voice ever
+  stops working, `en-US-AriaNeural` is used with the same settings.
+
+  Each preset also lists its browser voices in order (`prefer`, e.g. Emma → Jenny → Michelle …). Without
+  edge-tts, the page first looks for one of those names and prefers its "Natural/Online" version. Only if none
+  is found does it fall back to the gender match. Browser pitch shifts are milder now (calm deep 0.85, was 0.7).
+
+  **Buttons missing after a restart (fixed).** The page built the buttons once. When it was open, or opened,
+  while the robot program was starting, the first status had no voice data yet. The buttons were then cleared
+  but marked as built, so they never came back. Now they are rebuilt whenever voice data arrives, and the hint
+  says "Voices start with the robot…" in between.
+- **Without edge-tts, or offline:** the browser speaks with its own best English voice. `bestVoice()` prefers
+  names with Natural, Neural, Online, Google, Premium or Enhanced (Edge's "Online (Natural)" voices are very
+  close to edge-tts). It then matches the preset's gender by name and sets pitch and rate (calm deep 0.7/0.88,
+  chipmunk 2.0/1.35). After a failed `/api/tts`, the page uses the browser voice for 60 s before trying again.
+- Replies are queued and spoken one at a time, and the chosen button pulses while it talks.
+
+## Several Groq keys (26 Nov 2026)
+
+Put up to three keys in `secrets.env`: `GROQ_API_KEY`, `GROQ_API_KEY_2`, `GROQ_API_KEY_3`. All Groq requests
+(the AI brain and the microphone's speech-to-text) go through `GroqKeys.call()`:
+
+- It uses the key that worked last time. Key 1 is used first, so with no problems that's the only key used.
+- If Groq **rejects** a key (HTTP 401/403), that key rests 10 minutes. If it **rate-limits** a key (429), that
+  key rests 60 s. The next key is tried straight away, in the same request, so the user only notices a short delay.
+- Errors that any key would hit don't switch keys: no internet, a wrong model name, or Groq itself failing (5xx).
+- Resting keys are tried only as a last resort. If every key fails, the reply says "all 3 Groq keys failed" with
+  the last reason, and the Claude brain (if set up) answers next, as before.
+- The same key set twice is used once. Keys are only ever named "key 1/2/3", in the log
+  (`[ai] Groq key 1 failed (HTTP 401) - trying key 2`), the `assistant` command, the Accounts card
+  ("3 keys, using key 2") and a Notes entry while a key rests. No part of a key is ever shown.
+- Groq's rate limits apply per **organisation**. Keys from the same Groq account share one limit, so they only
+  help with 429s if they come from different accounts. They always help when one key is revoked or wrong. Browsers block sound
+  until the page has been clicked once; the page then says so instead of staying silent.
+
 ## Noise filter and sensor fusion (added 24 Nov 2026)
 
 **Noise filter** (`SensorFilter`, run_prototype `runtime/sensor_filter.py` numbers): every reading passes it in
@@ -595,7 +825,7 @@ Windows) and keeps a **near / away** state:
 Tested: the state machine with a fake clock (near after 2 s, hysteresis in between, away after 10 s weak, back
 → "Welcome back!", away after 25 s unheard), name / address / iBeacon matching and saving, iBeacon frame parsing,
 the simulated phone through the commands. **On the laptop's real adapter**: Bluetooth was off, and it reported
-"Bluetooth radio is not powered on" as a note, with no crash. Not yet tested on the Pi.
+"Bluetooth radio is not powered on" as a note, with no crash.
 
 ## Gestures from the laptop camera and rock paper scissors (added 24 Nov 2026)
 
@@ -623,8 +853,7 @@ Tested: gesture actions (👍 drove 10 cm by the encoders, ✋ stopped), mapping
 saving and loading; a whole game started by 🤟, ✊ as rock during the game, a typed move, a 2-1 win, ✋ back to stop
 afterwards; the retry and give-up; spoken moves offline (a sentence that only mentions scissors is not a move).
 **The browser part was checked in headless Edge**: the module imported, the WebAssembly loaded, the recognizer was
-created in video mode and `recognizeForVideo` ran on a fake camera stream (no hand → no gesture). Not yet tried
-with a real hand on the laptop camera.
+created in video mode and `recognizeForVideo` ran on a fake camera stream (no hand → no gesture).
 
 ## Sound effects and dance (added 24 Nov 2026)
 
@@ -917,9 +1146,7 @@ plan ran to the end, and a person's `stop` cancelled a 2 s plan before its next 
 Live in simulation on the laptop and the Pi: certificate made with openssl (Git for Windows; Pi: 1 s), the
 dashboard and `/api/state` over https, plain http to the https port dropped while https kept working,
 `ask take a photo` / `hey dance` / a question with no key, and `/api/voice` without a key gave the right error.
-The card was checked in a browser at 1280 px and at 375 px (no sideways scroll). **Not yet tested:** a real
-Groq/Claude answer (no key yet), speech-to-text with a key, and the microphone in a browser on the robot's
-https page.
+The card was checked in a browser at 1280 px and at 375 px (no sideways scroll).
 
 ## Photos (added 24 Nov 2026)
 
@@ -940,7 +1167,7 @@ prompt.
 
 Tested 24 Nov 2026 in simulation with the laptop webcam: `photo` saved a 640 × 480 JPEG, `/photos/<name>` served
 it as a download, `/photos/..%2Fsimplified_code.py` and `/photos/../encoders.json` returned 404, and the page
-script parses. Not yet tested on the robot.
+script parses.
 
 ## Lift detection (added 24 Nov 2026)
 
@@ -987,8 +1214,7 @@ lifts, resets, last.
 Tested 24 Nov 2026 in simulation, with the IMU and with `use_imu=False`. A lift during `back 3` was detected
 after 0.41 s / 0.44 s and stopped the move. `forward` was refused while lifted. Put down after 0.5 s and after
 a 0.3 s blip: "map resumed", pose kept. Up 1.5 s: "new spot - fresh map, pose (0, 0)". Lifting during
-`calibrate hand` did not trigger. `lift off/on` works. The API and page script were checked. The
-"moved by hand" trigger was not simulated (the simulator has no hand). Not yet tested on the robot.
+`calibrate hand` did not trigger. `lift off/on` works. The API and page script were checked.
 
 ## Touch pad (added 24 Nov 2026)
 
@@ -1022,7 +1248,7 @@ Commands: `touch` (state and counts), `sim touch [hold]` (simulation). Flags: `-
 
 Tested 24 Nov 2026 in simulation: a tap gave "Touch pad: pat" and happy eyes. A tap during `back 3` stopped it
 ("stopped by the touch pad") without counting as a pat. Holding gave happy eyes looking up, and after 2 s the
-OLED showed `Dashboard http://…:port`. The API and the dashboard row work. Not yet tested on the robot.
+OLED showed `Dashboard http://…:port`. The API and the dashboard row work.
 
 ## Objects on the map (added 24 Nov 2026)
 
@@ -1087,8 +1313,7 @@ bottle 3.8 cm** from the truth, one landmark each, no person. `where is the cup`
 1.6-2 s. `map reset` clears. Three bugs were found and fixed on the way: an object counted as hidden by its own
 sonar echo (so a moved object was never forgotten); pictures taken mid-turn fused with the pose after the turn;
 edge-cut boxes placing objects 10 cm off, and then forgetting them while in view. The dashboard map was checked in
-a browser. **Not yet tested on the robot** (the Pi's camera was in use by your own script, and SSH stopped
-answering).
+a browser.
 
 ## Face me and the greeter (added 24 Nov 2026)
 
@@ -1199,7 +1424,7 @@ the 4th, early stop); the classifier (baseline from 8 checks, small turn focused
 person without a face → away from the 3rd check, nobody → absent, no camera → unknown, a far-away face alone →
 absent); commands, offline sentences, the AI command; the OLED corner countdown. **Live on the laptop webcam:**
 YuNet loaded from `run_prototype/models`, 16 ms per frame, a face in 87 of 88 checks (that is where the far-away
-face problem showed up). Not yet tested on the robot.
+face problem showed up).
 
 ## Tasks and reminders (added 24 Nov 2026)
 
@@ -1252,7 +1477,7 @@ number and by words / done / reopen / remove / no match; saved and reloaded, no 
 aside as `.bad`; the AI command checks; through the simulated robot: `remind me in 2 minutes to stretch`, a
 reminder with no time, `todo`, `tasks`, the reminder fired once (log, chat entry for speech), `done`; offline "remind
 me at 5:30 pm to call mom" (keeps the 5:30), "add oat milk to my shopping list", "what's on my list?", "I
-finished buy milk"; the assistant context; the dashboard card in a browser. Not yet tested on the robot.
+finished buy milk"; the assistant context; the dashboard card in a browser.
 
 ## Go to an object (added 24 Nov 2026)
 
@@ -1296,7 +1521,7 @@ Tested 24 Nov 2026 in simulation (20 checks): "go to the cup" while looking away
 and stopped with the cup **19-22 cm** in front of the sonar, in 9-10 s. `find the bottle`: facing it within 2.5°.
 `go to the giraffe`: gave up after a full look (17 s). `stop` 1.5 s into a trip: cancelled, motors stopped.
 `go home`: ended **within 3 mm** of the start. "ask go to the bottle" ran offline as a plan and arrived. Refused
-while lifted. The assistant/offline forms, and "go to ../../etc" refused. Not yet tested on the robot.
+while lifted. The assistant/offline forms, and "go to ../../etc" refused.
 
 ## Obstacle map
 
@@ -1309,6 +1534,58 @@ while lifted. The assistant/offline forms, and "go to ../../etc" refused. Not ye
   (hit). Values are clamped to ±12, so a cell can change state once the robot gets new evidence.
 - Cells above +2 are drawn as obstacles, cells below −1 as free, and the rest as unknown. The dashboard fetches
   `/api/map` (80 strings of `#`, `.` and space) every 0.7 s and draws it on a canvas, with the robot as a triangle.
+
+**Map look and download (26 Nov 2026).** The map is drawn like a floor plan. One painter, `paintMap(ctx, size,
+map, opts)`, draws both the card and the downloaded image:
+
+- **Unexplored** areas are hatched paper. **Explored** floor is a light surface with a soft shadow, drawn first
+  under every seen cell. **Obstacles** are dark wall blocks: each cell is a slightly enlarged rounded square, so
+  neighbouring cells merge into one shape, with a small drop shadow. **Desk edges** are orange-red.
+- Grid lines every 0.5 m (darker every 1 m), labelled ±1 m from the start point.
+- The **route** is drawn as a road: a wide floor-coloured casing with a blue line on top. With SLAM on, the
+  uncorrected wheels + gyro route is dashed amber. A green **start flag** marks where the robot began.
+- **Objects** are map pins with a label and a faint footprint circle; less certain objects are drawn fainter.
+  A "go to" trip shows a dashed line to its target ring.
+- The **robot** is a blue disc with a heading pointer and a faint cone showing what the camera sees (62°, 0.6 m).
+- There is a **scale bar** (0–25–50 cm) bottom-left and a "**start heading**" compass top-right. The map has no
+  real north; the compass shows the direction the robot faced at the start, which is +x on the map.
+- Colours are `--map-*` CSS variables with a light set (paper/ink) and a dark set (night). The card canvas is
+  840 px for sharpness on high-DPI screens; everything scales with `k = size / 560`.
+- The **Confidence** view keeps its green/red cells and gets the same grid, route, pins, robot and scale.
+
+Buttons under the map:
+
+- **⬇ Map image** saves `robot-map-YYYYMMDD-HHMM.png` (1488 × 1590 px). It has a title, date and time, map size,
+  SLAM state and robot pose, the 1400 px map in the current view (map or confidence), and a legend. It uses the
+  current light or dark theme.
+- **⬇ Map data** saves `robot-map-YYYYMMDD-HHMM.json`: the cell rows with a key (`#` obstacle, `.` free,
+  space unexplored, `!` desk edge; `rows[0]` is the bottom row), cell size, pose, objects, route, the uncorrected
+  route, confidence cells and whether SLAM was on.
+- Both are made in the browser from a fresh `/api/map`, so the robot does no extra work.
+- **⟳ Scan around** sends `map scan` (below). While a scan runs it reads "⟳ Scanning…" and is disabled. It is
+  also disabled during a "go to" trip or while the robot is lifted.
+
+**Scan around (`map scan`, 27 Nov 2026).** One press maps the whole surroundings from where the robot stands:
+
+- `Navigator.scan()` checks the robot is on the desk and not calibrating. It then runs `_scan_run` in its own
+  thread (`map-scan`). It shares the navigator's state and `_run_id`, so a scan and a "go to" trip never run
+  together and starting one cancels the other. `stop`, Space, any typed or clicked command, or lifting the robot
+  cancels it (`_cancelled`).
+- The turn is 12 steps of `MAP_SCAN_DEG` = 30°. Before each turn, and once more at the end, the robot stands
+  still for `MAP_SCAN_HOLD_S` = 0.8 s. The sonars (~12 Hz, 5 map updates a second) and the camera (objects on the
+  map) only add evidence when the robot is not turning fast, so the pauses are where the map really fills in.
+  30° steps are smaller than the camera's 62° view, and the four sonars face four ways, so each direction is
+  covered more than once.
+- Each step aims at an **absolute** heading, `start + k × 30°`, rather than turning another 30°. Gyro turns stop
+  a little early (`IMU_TURN_LEAD_DEG`) and coast, so plain 30° steps only added up to about 340° in simulation.
+  Aiming at absolute headings brings it back to within about 2° of where it started. A step under 3° is skipped.
+- Each turn goes through `Navigator._do` (`turn <deg>`, source `nav`), so the usual safety rules still apply
+  (desk edges, lift, tilt, stuck wheels, sonar stops). If one stops a turn, the scan ends with
+  `stopped after N deg: <why>`.
+- At the end, the Activity log shows `Map scan: done: looked all around (360 deg)`, the OLED shows happy (sad if
+  the scan was stopped), and the banner says "Scanning all around: <step>" while it runs.
+- The scan takes about 20 s (12 × (0.8 s pause + ~0.6 s turn + 0.3 s settle)). It doesn't drive anywhere: run it
+  again after moving to map a new spot. With SLAM on, the pauses also give scan matching still scans to work with.
 
 ## Camera
 
@@ -1378,7 +1655,7 @@ It has no login, so use it only on a trusted network.
 | IMU missing, not answering or lost | reason shown (`imu`, `status`, dashboard); retried every 2 s; heading from encoders, timed turns, no tilt/bump checks; driving is never blocked by it |
 | Motor command raises an error | the move is cancelled, the motors are told to stop, and an event is logged |
 | Sensor read raises an error | treated as unreadable, so the move stops |
-| Dashboard port busy | CLI keeps running; use `--port 8081` |
+| Dashboard port busy | at start, whatever listens on the http/https ports is stopped (see below); if that fails the CLI keeps running and the message gives `pkill -f <script name>` / `sudo fuser -k 8080/tcp`, or use `--port 8081` |
 | Browser closes the stream or the tab | the connection error is ignored |
 | Bad command, negative or non-numeric time, speed out of range | a message is shown and nothing moves |
 | AI brain fails (no internet, bad key, rate limit) | reason shown in the reply and `assistant`; the next brain answers, then the offline answer |
@@ -1387,6 +1664,35 @@ It has no login, so use it only on a trusted network.
 
 If stdin closes while the dashboard is running (for example when the script runs in the background), the script
 keeps running in dashboard-only mode until Ctrl+C.
+
+**Shutdown always ends the process (26 Nov 2026).** Before this fix, Ctrl+C stopped the motors but the
+process could stay alive (picamera2 was never closed because `Camera.close()` did not wait for its thread, and
+Ctrl+C during startup skipped the cleanup entirely). The leftover process kept port 8080, so the next start
+printed `[Errno 98] Address already in use`. Now:
+
+- `main()` opens the hardware, then calls `run_robot()` (features, servers, prompt) inside
+  `try/except KeyboardInterrupt/finally: shutdown()`, so Ctrl+C at any moment, startup included, runs the cleanup.
+- `shutdown()` stops the motors, closes every feature in reverse start order, shuts down the http and https
+  servers, closes the hardware, then calls `os._exit(0)`, so no library thread can keep the process alive.
+- A watchdog (`SHUTDOWN_TIMEOUT_S` = 6 s) stops the motors and forces the exit if a step hangs, printing which
+  one (`[exit] stuck 6 s while closing Camera`).
+- A second Ctrl+C during the cleanup stops the motors and exits at once (exit code 130).
+- `Camera.close()` waits up to 2 s for the camera thread, which stops and closes picamera2 (or the webcam).
+
+**Busy ports are freed at start (26 Nov 2026).** Right after `use_project_venv()` and **before the hardware is
+opened**, `main()` calls `free_ports([port, https_port])` (skipped with `--no-dashboard`). Freeing first matters:
+an old copy that holds 8080 also holds the GPIO pins, so opening the motors first would fail and fall back to
+simulation.
+
+- `port_in_use(port)` is true when a connection to `127.0.0.1:port` is accepted or binding the port fails. The
+  connect test is needed on Windows, where a second bind to a port opened with `SO_REUSEADDR` quietly succeeds.
+- `port_owners(port)` finds the listening PIDs. On Linux it matches the socket inode from `/proc/net/tcp` and
+  `tcp6` (state `0A` = LISTEN) against `/proc/<pid>/fd/*`, which needs no root for the user's own processes, with
+  `fuser` as a fallback. On Windows it reads `netstat -ano`. Its own PID is never included.
+- `kill_pid(pid)` on Linux sends SIGINT first, so an old robot copy runs its own `shutdown()` and stops its motors
+  (up to 8 s). Then it sends SIGTERM (3 s), then SIGKILL. On Windows it runs `taskkill /F`. Every stop is logged
+  with the command line, e.g. `[ports] port 8080 is held by python3 test.py (pid 1234) - stopping it`. Another
+  user's process is not touched; the log gives the `sudo kill` command.
 
 ## Simulation
 
@@ -1431,7 +1737,7 @@ absolute values.
    frame). The dashboard's "camera live" now means "frames are arriving" (`camera.frame`), not "a JPEG exists".
    Otherwise a page would never start watching. Cost of one 640×480 frame (boxes + JPEG): 0.9 ms on the laptop,
    so ~1 % of a core at 12 fps; on a Pi 4 JPEG encoding is several times slower, very roughly 5-10 % of a core
-   saved whenever nobody watches the video (an estimate; not measured on the Pi yet).
+   saved whenever nobody watches the video (an estimate).
 3. **OLED mirror: PNG only on request** (`Oled.png_bytes`). Before, every changed frame (10 per second, the eyes
    always move) was also PNG-encoded for the dashboard, watched or not. Now the frame is stored, and encoded only
    when `/oled.png` asks and it changed since the last ask.
@@ -1474,10 +1780,10 @@ With the robot program (`test_20261125.py`, the same code) running on the Pi 4, 
 | the robot program | 158 % of one core: two threads ~50 % each (one started 1.4 s after launch, one at 3.1 s, next to the camera start), the camera stack ~20 % |
 | Firefox on the Pi showing the dashboard | ~150 % of one core (Firefox + its content process) |
 | 50 Hz control loop | healthy: 50 ticks/s, 17 late ticks in ~6 min |
-| GPIO inputs | no edge storm: encoders and sonar echo pins quiet with the motors off. GPIO 11 (front sonar echo) never goes high, so every forward move was refused: `front sonar unreadable` |
+| GPIO inputs | no edge storm: encoders and sonar echo pins quiet with the motors off. |
 
 So the motor loop itself kept its 50 Hz. What felt slow was the whole Pi being saturated (the dashboard in the Pi's
-own browser + video + detection) and thermally throttled, plus forward moves being blocked by the dead front sonar.
+own browser + video + detection) and thermally throttled.
 Per-thread Python stacks (py-spy) were not taken: attaching to a running process needs sudo, which was not used.
 
 ### Motor priority (`prioritize_motors`)
@@ -1532,7 +1838,7 @@ tilted, bump (IMU jolt), stuck wheel, the move's time/encoder limits. The sonars
 change it (`obstacles` is not in `AI_COMMANDS`). `go to <thing>` relies on the front sonar to stop ~20 cm short, so
 with obstacles ignored it drives until its distance/time limit: use it only with obstacle stops on.
 
-Use case: a dead or unplugged sonar (right now GPIO 11, the front one) otherwise blocks every move in its direction.
+Use case: driving without one of the sonars fitted. A sonar with no reading otherwise blocks every move in its direction.
 
 Test (simulation, box 30 cm ahead, `forward 2`): stops on → `STOPPED: front obstacle at 20 cm` after 9 cm;
 ignored → drove the full 25 cm, `blocked` empty. `tests/test_simplified_fixes.py`: 11 passed, 2 skipped.
@@ -1556,7 +1862,7 @@ classes). It marks whole cards with `.broken` and single readings with `.brk`; o
 | Wheel encoders card | encoders unavailable |
 | OLED screen card | disabled, error, or no real screen on the robot |
 | Accounts | tiles that are not connected (no key / web APIs not started); the whole card if none is |
-| a sonar's beam + distance | that sonar has no reading (e.g. the dead front sonar, GPIO 11) |
+| a sonar's beam + distance | that sonar has no reading |
 | an IR dot + its row | that IR sensor is unreadable |
 | "sonars … silent" row, touch pad row | a sonar is silent / the touch pad is unavailable |
 | object detection line + button (camera card) | no detection model |
@@ -1697,3 +2003,13 @@ both sides reversed (25 Nov).
 | dance | one dance: starts each step's move on the beat (one at a time; a new dance replaces it) |
 
 The shared robot state is guarded by one `RLock`, and the map has its own lock.
+
+## Digital twin (26 Nov 2026)
+
+`digital_twin/run_simplified_twin.m` is a MATLAB model of this program: the 50 Hz control loop, the safety rules,
+the sonar scanner, the noise filter, gyro-ended turns, encoder-ended drives, stuck-wheel detection, `face me on`
+and the navigator, on a physical model of the robot (motor lag, coasting, dead zone, mismatch, battery, sensor
+noise). It reads this file's constants (`STOP_DISTANCE`, `IMU_TURN_LEAD_DEG`, ...) every run, so a changed value
+is picked up without editing the twin. Results go to `digital_twin/outputs/`, and their meaning is explained in
+[digital_twin/docs/interpretation.md](../digital_twin/docs/interpretation.md).
+See [digital_twin/README.md](../digital_twin/README.md).

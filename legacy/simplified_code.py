@@ -29,7 +29,8 @@ Type commands at the "robot>" prompt (also accepted by the dashboard):
                          calibrate turned <angle>     how far it turned (340, 1 turn) -> turning/heading
     calibrate hand [diameter] [turns]   by hand instead (robot lifted): then 'calibrate next' per wheel
     calibrate cancel | calibrate status
-                         Saved to encoders.json and loaded on every start; run it again to redo.
+                         For this session (saved to encoders.json, NOT read at start). To keep values: put them in
+                         the CALIBRATION block at the top of this file, or use calibrate.py (it does that)
     sim turn left|right [turns]  (simulation only) turn a wheel "by hand" during 'calibrate hand'
     imu                  heading, turn rate, tilt, temperature, gyro bias
     imu zero             set the heading shown to 0
@@ -38,6 +39,8 @@ Type commands at the "robot>" prompt (also accepted by the dashboard):
     touch                touch pad state and counts
     sim touch [hold]     (simulation only) tap / hold the touch pad
     lift [on|off]        lift detection: state / turn it on or off (on by default)
+    drive swap [on|off]  people's forward/back swapped everywhere (D-pad, arrow keys, typed, voice, assistant,
+                         gestures); saved in drive.json, ON by default. Trips ('go to') keep the robot's own frame
     motors [reverse|normal] [left|right]   a motor wired backwards: flip its direction in software (saved in
                          motors.json). 'forward' goes backwards -> 'motors reverse'; 'forward' spins -> one side
     slam [on|off]        SLAM: sonar scan matching corrects the wheel/gyro pose against the map (off by default)
@@ -52,6 +55,8 @@ Type commands at the "robot>" prompt (also accepted by the dashboard):
                          dashboard's Assistant card with a microphone button)
     assistant            which AI brains are ready, where the API keys came from
     map reset            clear the obstacle map (and the objects on it)
+    map scan      scan   spin once on the spot in 30 deg steps, pausing at each, to map everything around
+                         (sonars + camera); also the Map card's 'Scan around' button. 'stop' cancels
     objects              what the camera has recognised and placed on the map, and where it is now
     where is <thing>     e.g. 'where is the cup' (also 'where's my phone')
     objects clear        forget them
@@ -80,6 +85,9 @@ Type commands at the "robot>" prompt (also accepted by the dashboard):
                          then a break;  focus  how it's going;  focus stop
     oled [eyes|status|off]   what the OLED shows (default eyes: they react to what the robot does)
     oled <text>          show text for 6 s (also 'oled say <text>') (\n = new line);  oled ip  shows the dashboard address
+    links                the dashboard links to open on the Raspberry Pi and on the laptop (also printed at start)
+    voice [name]         how replies sound: normal, enthusiastic-woman, enthusiastic-man, calm-deep-man, chipmunk
+                         (natural voices with 'pip install edge-tts'; also the dashboard's round voice buttons)
     dance [song]         play a random song (or that one) and dance to its beat in pre-coded routines;  dance stop
     songs                the songs it can dance to (built in, plus music files you put in songs/)
     sounds [on|off]      sound effects (played by the dashboard browser);  sound <name>  plays one
@@ -108,12 +116,13 @@ when the Python it was started with lacks them.
 Touch pad (TTP223, I/O on GPIO 7 = physical pin 26, VCC 3.3 V): touching it while the robot moves STOPS the move;
 a short tap is a pat (happy eyes); holding it 2 s shows the dashboard address on the OLED.
 Assistant: GROQ_API_KEY / ANTHROPIC_API_KEY from secrets.env (next to this file, ~/deskbot/ or run_prototype/).
+GROQ_API_KEY_2 and GROQ_API_KEY_3 are spare Groq keys, used automatically when one is rejected or rate-limited.
 Replies go on the OLED (text + face) and are spoken by the browser that has the dashboard open (the laptop is
 the speaker for now). The microphone needs the https dashboard (https://<pi-address>:8443, self-signed).
 
 Dashboard: http://<pi-address>:8080  - camera, obstacle map, sensors, buttons, OLED mirror.
 OLED: 128x64 SSD1306 on I2C bus 1 at 0x3C (luma.oled + Pillow). At start it shows the dashboard address.
-Pins: run_prototype/robot_config.py (a copy of the same numbers is built in, so this file also
+Pins: built in (the PINS block below; the same numbers as run_prototype/robot_config.py, which is no longer read; this file
 runs on its own).  Design notes: docs/simplified-code.md
 """
 
@@ -131,7 +140,28 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-# ---------------- PINS (same as robot_config.py) ----------------
+# =====================================================================================================
+# CALIBRATION - edit these, or run calibrate.py: at the end it prints these lines with the measured values
+# (and can write them in here for you). This program reads no calibration file at start: these values are used.
+# =====================================================================================================
+CAL_WHEEL_DIAMETER_M = 6.66063
+CAL_LEFT_COUNTS_PER_REV = 360.0
+CAL_RIGHT_COUNTS_PER_REV = 360.0
+CAL_LEFT_SIGN = -1
+CAL_RIGHT_SIGN = 1
+CAL_TRACK_WIDTH_M = 0.1200
+CAL_LEFT_TRIM = 1.0000            # was the right motor's 1.0 before INVERT_FRONT_BACK swapped the sides
+CAL_RIGHT_TRIM = 0.8176           # was CAL_LEFT_TRIM before INVERT_FRONT_BACK swapped the sides
+CAL_TURN_SCALE = 1.0000
+CAL_DISTANCE_SCALE = 0.5767            # asked distance x this = commanded distance (corrects stopping short/long)
+# =====================================================================================================
+
+# FRONT / BACK: True = the robot's front is the end the "rear" sonar and IR are on (as wired). The pins are remapped
+# once below (motors, sonars, IR, encoders), so driving, safety stops, the map and trips all use the new front.
+# calibrate.py reads this line too. (Replaces the 26 Nov dashboard/'drive swap' workaround, which is now off.)
+INVERT_FRONT_BACK = True
+
+# ---------------- PINS (built in; same numbers as run_prototype/robot_config.py) ----------------
 
 LEFT_MOTOR = {"forward": 22, "backward": 23, "enable": 13}
 RIGHT_MOTOR = {"forward": 27, "backward": 17, "enable": 12}
@@ -145,16 +175,17 @@ IR_FRONT, IR_BACK = 19, 26
 ENCODERS = {"left_a": 5, "left_b": 6, "right_a": 20, "right_b": 16}
 TOUCH_PIN = 7               # TTP223 touch pad I/O (the "top" pad of robot_config.TOUCH), physical pin 26
 
-try:  # prefer the shared pin file, so a wiring change there is picked up here too
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "run_prototype"))
-    import robot_config as _cfg
+# Standalone (27 Nov 2026): the pins above are the only ones used (no robot_config.py import). calibrate.py
+# has the same numbers.
 
-    LEFT_MOTOR, RIGHT_MOTOR, SONARS = _cfg.LEFT_MOTOR, _cfg.RIGHT_MOTOR, _cfg.SONARS
-    IR_FRONT, IR_BACK = _cfg.IR_FRONT, _cfg.IR_BACK
-    ENCODERS = getattr(_cfg, "ENCODERS", ENCODERS)
-    TOUCH_PIN = getattr(_cfg, "TOUCH", {}).get("top", TOUCH_PIN)
-except Exception as exc:  # missing or invalid file: keep the built-in copy
-    print(f"[pins] robot_config.py not used ({exc}); using built-in pin numbers")
+if INVERT_FRONT_BACK:   # turn the robot round: front<->rear, left<->right, motor and encoder directions flipped
+    LEFT_MOTOR, RIGHT_MOTOR = (
+        {"forward": RIGHT_MOTOR["backward"], "backward": RIGHT_MOTOR["forward"], "enable": RIGHT_MOTOR["enable"]},
+        {"forward": LEFT_MOTOR["backward"], "backward": LEFT_MOTOR["forward"], "enable": LEFT_MOTOR["enable"]})
+    SONARS = {"front": SONARS["rear"], "rear": SONARS["front"], "left": SONARS["right"], "right": SONARS["left"]}
+    IR_FRONT, IR_BACK = IR_BACK, IR_FRONT
+    ENCODERS = {"left_a": ENCODERS["right_b"], "left_b": ENCODERS["right_a"],
+                "right_a": ENCODERS["left_b"], "right_b": ENCODERS["left_a"]}
 
 # ---------------- SETTINGS ----------------
 
@@ -171,11 +202,11 @@ MAX_DURATION = 30.0         # s, longest single move
 
 # Dead reckoning (same rough calibration as dashboard/mapping.py)
 WHEEL_SPEED_AT_FULL = 0.25  # m/s of a wheel at 100 % PWM
-TRACK_WIDTH = 0.12          # m between the wheels
+TRACK_WIDTH = CAL_TRACK_WIDTH_M   # m between the wheels (CALIBRATION block at the top)
 
 # Wheel encoders (quadrature, gpiozero RotaryEncoder). Distance needs a calibration, made with the
 # 'calibrate' command (or the dashboard); without one the encoders still detect a stuck wheel.
-ENCODER_FILES = [Path(__file__).resolve().with_name("encoders.json"),          # next to this script
+ENCODER_FILES = [Path(__file__).resolve().with_name("encoders.json"),          # where 'calibrate' saves (not read at start)
                  Path(__file__).resolve().parents[1] / "run_prototype" / "data" / "encoders.json"]
 STUCK_MIN_COMMAND = 0.2     # weaker motor commands may legitimately not turn a wheel
 STUCK_MIN_COUNTS = 2        # encoder counts that prove a wheel is turning
@@ -281,7 +312,18 @@ NAV_FACE_DEG = 8.0          # turn to face the target when it is further off tha
 NAV_LEG_M = 0.25            # drive at most this far before looking again
 NAV_STANDOFF_M = 0.22       # stop with the object this far in front of the front sonar (its stop distance is 0.20)
 NAV_ARRIVE_M = 0.03         # close enough
-NAV_MAX_LEGS = 14
+NAV_MAX_LEGS = 30           # legs (one turn + one short drive each) before a trip gives up
+# Path planning for 'go to' (27 Nov 2026): A* on the sonar map, replanned after every leg
+PLAN_ROBOT_R = 0.15         # cells closer than this to an obstacle are blocked: side sonar 5 cm out + its 8 cm turn stop + 2
+PLAN_EDGE_R = 0.15          # ... and this close to a desk-edge mark
+PLAN_SOFT_R = 0.28          # within this of an obstacle a cell costs extra (the path keeps its distance)
+PLAN_SOFT_COST = 2.0        # extra cost per cell right next to the blocked zone, fading to 0 at PLAN_SOFT_R
+PLAN_UNKNOWN_COST = 0.4     # extra cost per never-sensed cell (prefer floor the sonars have seen)
+PLAN_MAX_BLOCKED = 4        # safety stops in a row before the trip gives up
+PLAN_BACKOFF_M = 0.06       # a turn stopped by a side obstacle: back off this far, then replan
+PLAN_KEEP = 1.2             # keep the current route while it is free and at most 20 % dearer than the new best
+MAP_SCAN_DEG = 30           # 'map scan': turn in steps this big (12 steps = one full turn) ...
+MAP_SCAN_HOLD_S = 0.8       # ... and stand still this long after each so the sonars (~12 Hz) and camera add to the map
 # Long, thin things: the camera/sonar see their long side, so the centre is only half their DEPTH further away
 # (OBJ_RADIUS is half their length, used for the size drawn on the map).
 OBJ_DEPTH = {"keyboard": 0.05, "tv": 0.05, "remote": 0.02, "scissors": 0.03, "laptop": 0.12}
@@ -293,6 +335,7 @@ PHOTO_DIR = _HERE / "photos"  # 'photo' / the dashboard button save here
 ERRORS_FILE = _HERE / "errors.log"
 # Bluetooth phone presence (24 Nov 2026, run_prototype presence/ble.py numbers)
 PHONE_FILE = _HERE / "phone.json"           # which phone to listen for
+DRIVE_FILE = _HERE / "drive.json"           # {"swap_forward_back": bool}: which way is "forward" for people ('drive swap')
 MOTORS_FILE = _HERE / "motors.json"         # {"left": bool, "right": bool}: motor wired backwards ('motors reverse')
 # Gestures (laptop camera, recognised in the browser) + rock paper scissors (24 Nov 2026)
 GESTURES_FILE = _HERE / "gestures.json"     # what each gesture does
@@ -317,7 +360,9 @@ SECRETS_FILES = [_HERE / "secrets.env", Path.home() / "deskbot" / "secrets.env",
                  _HERE.parent / "run_prototype" / "secrets.env"]
 GROQ_URL = "https://api.groq.com/openai/v1"
 AI_GROQ_MODEL = "openai/gpt-oss-120b"       # run_prototype's default; "openai/gpt-oss-20b" is faster
-AI_STT_MODEL = "whisper-large-v3-turbo"     # Groq speech to text (the dashboard microphone)
+AI_STT_MODEL = "whisper-large-v3-turbo"     # Groq speech to text (the dashboard microphone), always English
+AI_STT_PROMPT = ("Commands for a desk robot: go forward, go back, turn left, turn right, spin, stop, "
+                 "go to the bottle, find the cup, scan around, take a photo, remind me.")   # biases Whisper's spelling
 CLAUDE_URL = "https://api.anthropic.com/v1/messages"
 AI_CLAUDE_MODEL = "claude-opus-5-5"         # --claude-model claude-haiku-5-5 is what run_prototype uses (cheaper)
 AI_TIMEOUT_S = 25.0         # per HTTP request
@@ -327,7 +372,7 @@ AI_MAX_COMMANDS = 6         # robot commands per reply
 AI_MAX_DRIVE_S = 3.0        # longest forward/back the AI may ask for (about 36 cm at speed 0.5)
 AI_MAX_DRIVE_M = 0.5        # ... or by distance
 AI_COMMANDS = ("forward", "back", "left", "right", "turn", "spin", "stop", "photo", "remind", "todo", "done",
-               "focus", "face", "rps", "dance")
+               "focus", "face", "rps", "dance", "voice", "find", "map", "scan")
 AI_MOODS = ("happy", "sad", "angry", "scared", "focused", "sleepy", "normal")   # = the OLED faces
 # Faces + focus timer (24 Nov 2026, run_prototype hub/focus.py)
 MODEL_DIRS = [Path.home() / "deskbot" / "models", _HERE.parent / "run_prototype" / "models", _HERE / "models"]
@@ -419,6 +464,33 @@ def parse_calibration(d, source):
     ok = all(math.isfinite(cal[k]) and cal[k] > 0
              for k in ("wheel_diameter_m", "left_counts_per_rev", "right_counts_per_rev"))
     return cal if ok else None
+
+
+def _cal(v, lo, hi, default):
+    try:
+        v = float(v)
+        return v if math.isfinite(v) and lo <= v <= hi else default
+    except (TypeError, ValueError):
+        return default
+
+
+CAL_DIAMETER_OK = 0.02 <= CAL_WHEEL_DIAMETER_M <= 0.20     # 2-20 cm; anything else is a failed calibration
+if not CAL_DIAMETER_OK:
+    print(f"[calibration] CAL_WHEEL_DIAMETER_M = {CAL_WHEEL_DIAMETER_M} m is not a real wheel (2-20 cm): using 0.065 m "
+          f"and ignoring CAL_DISTANCE_SCALE (measured with it). Re-run calibrate.py.", flush=True)
+
+
+def top_calibration():
+    """The encoder calibration from the CALIBRATION block at the top of this file (the values used at start)."""
+    return parse_calibration({"wheel_diameter_m": CAL_WHEEL_DIAMETER_M if CAL_DIAMETER_OK else 0.065, "left_counts_per_rev": CAL_LEFT_COUNTS_PER_REV,
+                              "right_counts_per_rev": CAL_RIGHT_COUNTS_PER_REV, "left_sign": CAL_LEFT_SIGN,
+                              "right_sign": CAL_RIGHT_SIGN, "track_width_m": CAL_TRACK_WIDTH_M,
+                              "method": "CALIBRATION block (top of simplified_code.py)"}, Path(__file__).name)
+
+
+# motion corrections from the CALIBRATION block (out-of-range values are ignored)
+TUNE = {"left_trim": _cal(CAL_LEFT_TRIM, 0.5, 1.0, 1.0), "right_trim": _cal(CAL_RIGHT_TRIM, 0.5, 1.0, 1.0),
+        "turn_scale": _cal(CAL_TURN_SCALE, 0.5, 2.0, 1.0), "distance_scale": _cal(CAL_DISTANCE_SCALE, 0.5, 2.0, 1.0) if CAL_DIAMETER_OK else 1.0}
 
 
 def load_encoder_calibration(files=None):
@@ -605,6 +677,21 @@ class SonarScanner:
                     pass
 
 
+def load_drive_swap(path=DRIVE_FILE):
+    """True when people's forward/back are swapped (drive.json; no file = normal: INVERT_FRONT_BACK now turns the
+    whole robot round instead, 27 Nov 2026)."""
+    try:
+        return bool(json.loads(Path(path).read_text()).get("swap_forward_back", False))
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def save_drive_swap(on, path=DRIVE_FILE):
+    tmp = Path(str(path) + ".tmp")
+    tmp.write_text(json.dumps({"swap_forward_back": bool(on)}))
+    os.replace(tmp, path)
+
+
 def load_motor_reversal(path=MOTORS_FILE):
     """{"left": bool, "right": bool} from motors.json (missing/bad file = both normal)."""
     try:
@@ -647,8 +734,8 @@ class RealHardware:
             log(f"[sensor] sonars unavailable: {type(exc).__name__}: {exc}")
         for name in self._ir_pins:
             self._open_ir(name)
-        self.calibration = load_encoder_calibration()
-        self.calibration_path = ENCODER_FILES[0]     # where 'calibrate' saves
+        self.calibration = top_calibration()          # the CALIBRATION block at the top of this file
+        self.calibration_path = ENCODER_FILES[0]     # where the typed 'calibrate' saves (not read at start)
         self.encoder_devs, self.encoder_error = None, "disabled (--no-encoders)"
         if use_encoders:
             self._open_encoders()
@@ -721,6 +808,7 @@ class RealHardware:
     def drive(self, left, right):
         """left/right: -1..1, + = the robot's forward. A side marked reversed (motors.json) gets the opposite
         sign here, at the very last step, so everything above (directions, safety checks, odometry) stays right."""
+        left, right = left * TUNE["left_trim"], right * TUNE["right_trim"]   # calibrate.py: drive straight
         if self.reversed["left"]:
             left = -left
         if self.reversed["right"]:
@@ -1201,8 +1289,10 @@ class Camera:
         self.overlay = None                   # fn(bgr) -> bgr with boxes drawn, set by the Detector
         self.status = "off"
         self._stop = threading.Event()
+        self._thread = None
         if enabled:
-            threading.Thread(target=self._run, daemon=True, name="camera").start()
+            self._thread = threading.Thread(target=self._run, daemon=True, name="camera")
+            self._thread.start()
 
     def _open(self):
         errors = []
@@ -1339,7 +1429,11 @@ class Camera:
         return path
 
     def close(self):
+        """Wait for the camera thread to stop and release the camera (picamera2 left open can keep the
+        process alive after Ctrl+C)."""
         self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=2.0)
 
 
 # =====================================================================
@@ -2344,9 +2438,11 @@ class Robot:
         self.apis = None                     # set by main() (WebApis)
         self.ideas = None                    # set by main() (Ideas)
         self.sounds = None                   # set by main() (Sounds: effects played by the dashboard browser)
+        self.voice = None                    # set by main() (Voice: how the dashboard speaks the replies)
         self.dance = None                    # set by main() (Dance)
         self.last_user_cmd = -1e9            # time of the last command from a person ('keep facing me' waits)
         self.user_cmds = 0                   # commands typed/clicked by a person: an AI command plan stops on one
+        self.drive_swap = load_drive_swap()  # people's forward/back swapped (the D-pad setting, used everywhere)
         self.ticks = self.late_ticks = 0     # control loop ticks / times it fell a whole tick behind
         self._status_cache = (0.0, None)     # (time, dict): one snapshot shared by the OLED and dashboard tabs
         self._imu_yaw = None                 # IMU yaw at the previous tick (heading change per tick)
@@ -2776,6 +2872,10 @@ class Robot:
                 self.blocked = why
                 return f"Not moving: {why}"
             now = time.monotonic()
+            if turn_deg:
+                turn_deg *= TUNE["turn_scale"]               # calibrate.py: asked angle -> what really turns that far
+            if dist_m:
+                dist_m *= TUNE["distance_scale"]             # calibrate.py: asked distance -> what really goes that far
             mv = {"dir": direction, "label": label, "t0": now}
             imu = self.readings.get("imu")
             how = ""
@@ -2847,6 +2947,7 @@ class Robot:
             "imu": self.imu.info() if self.imu else None,
             "assistant": self.assistant.info() if self.assistant else None,
             "nav": self.nav.info(),
+            "drive_swap": self.drive_swap,
             "tasks": self.tasks.describe() if self.tasks else None,
             "focus": self.focus.info() if self.focus else None,
             "people": self.people.info() if self.people else None,
@@ -2856,6 +2957,7 @@ class Robot:
             "apis": self.apis.info() if self.apis else None,
             "ideas": self.ideas.info() if self.ideas else None,
             "sounds": self.sounds.info() if self.sounds else None,
+            "voice": self.voice.info() if getattr(self, "voice", None) else None,
             "accounts": accounts_info(self),
             "vision": self.detector.info() if self.detector else None,
             "slam": self.slam.info() if self.slam else None,
@@ -3296,6 +3398,9 @@ class Robot:
             if cmd in ("forward", "back"):
                 d = parse_distance(args)
                 way, label = ("forward", "Forward") if cmd == "forward" else ("backward", "Backward")
+                if self.drive_swap and source in ("user", "assistant"):   # a person's (or the AI's) direction
+                    way = "backward" if way == "forward" else "forward"   # 'drive swap': same as the D-pad
+                    label += " (swapped)"
                 return self.start(way, 0, label, dist_m=d) if d else self.start(way, seconds(1.0), label)
             if cmd in ("left", "right"):              # a number = seconds (as before); none = 90 deg
                 deg = next((a for a in args if re.fullmatch(r"\d+(\.\d+)?(deg|°|degrees?)", a)), None)
@@ -3584,6 +3689,13 @@ class Robot:
                     return d.line()
                 want = " ".join(text.strip().split()[1:]).removeprefix("to ").strip()
                 return d.start("" if want.lower() in ("", "random") else want)
+            if cmd in ("voice", "voices"):
+                vo = getattr(self, "voice", None)
+                if vo is None:
+                    return "Voices are not available (see the Notes card)"
+                if args:
+                    return vo.set(" ".join(args))
+                return vo.line()
             if cmd in ("sounds", "sound", "beep", "sfx"):
                 sd = self.sounds
                 if sd is None:
@@ -3687,6 +3799,23 @@ class Robot:
                 o = self.objects.find(thing, self.pose)
                 return (f"The {o['label']} is {where_words(o)}" if o else
                         f"I haven't seen a {thing or 'thing'} - look around ('spin') and ask again")
+            if cmd == "drive" and (not args or args[0] == "swap"):
+                want = args[1] if len(args) > 1 else None
+                if want in ("on", "off"):
+                    self.drive_swap = want == "on"
+                    try:
+                        save_drive_swap(self.drive_swap)
+                        saved = f"saved in {DRIVE_FILE.name}"
+                    except OSError as exc:
+                        saved = f"NOT saved ({exc})"
+                    return (f"Forward/back {'SWAPPED' if self.drive_swap else 'normal'} for the D-pad, arrow keys, typed "
+                            f"commands, voice and the assistant - {saved}")
+                if want is not None or (args and args[0] != "swap"):
+                    return "Use: drive swap [on|off]"
+                return (f"Forward/back are {'SWAPPED' if self.drive_swap else 'normal'}: 'forward' drives the robot "
+                        f"{'backward' if self.drive_swap else 'forward'} (its own frame). 'drive swap on|off' changes it")
+            if (cmd == "map" and args[:1] == ["scan"]) or (cmd == "scan" and not args):
+                return self.nav.scan()
             if cmd == "map" and args[:1] == ["reset"]:
                 self.map.reset()
                 self.objects.reset()
@@ -3708,6 +3837,10 @@ class Robot:
                 return "Commands:" + __doc__.split("dashboard):", 1)[1].split("Safety:", 1)[0].rstrip()
             if cmd == "quit":
                 return "quit"
+            if cmd in ("links", "link"):
+                if not getattr(self, "dashboard_on", False):
+                    return "The dashboard is off (started with --no-dashboard or its port was busy)"
+                return dashboard_links(self.dashboard_host, self.dashboard_port, getattr(self, "https_port", None))
         except ValueError as exc:
             return f"Bad value: {exc}"
         return f"Unknown command '{text.strip()}' - type help"
@@ -4096,8 +4229,8 @@ kbd{font:11px ui-monospace,monospace;padding:1px 5px;border-radius:4px;border:1p
 .banner{position:fixed;z-index:15;left:50%;bottom:16px;transform:translateX(-50%);width:min(900px,calc(100vw - 32px));
   box-shadow:var(--shadow-h);padding:10px 14px;border-radius:10px;background:var(--warn-s);color:var(--warn);border:1px solid color-mix(in srgb,var(--warn) 35%,transparent)}
 .banner.bad{background:var(--bad-s);color:var(--bad);border-color:color-mix(in srgb,var(--bad) 35%,transparent)}
-.grid{display:grid;gap:16px;align-items:start;grid-auto-flow:row;padding:14px 16px 24px;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));max-width:1500px;margin:0 auto}
-.card{background:var(--card);border:1px solid color-mix(in srgb,var(--line) 80%,transparent);border-radius:16px;padding:16px;box-shadow:var(--shadow);min-width:0;transition:box-shadow .2s,transform .2s,opacity .2s;animation:cardin .35s ease both}
+.grid{display:grid;column-gap:16px;row-gap:0;grid-auto-rows:4px;align-items:start;grid-auto-flow:row dense;padding:14px 16px 8px;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));max-width:1500px;margin:0 auto}
+.card{background:var(--card);border:1px solid color-mix(in srgb,var(--line) 80%,transparent);border-radius:16px;padding:16px;box-shadow:var(--shadow);min-width:0;margin-bottom:16px;transition:box-shadow .2s,transform .2s,opacity .2s;animation:cardin .35s ease both}
 .card:hover{box-shadow:var(--shadow-h)}
 @keyframes cardin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.card{animation:none;transition:none}}
@@ -4162,9 +4295,9 @@ input.txt:focus,input.num:focus{border-color:var(--acc)}input.num{width:90px}
 .rpsscore{display:flex;justify-content:center;align-items:center;gap:22px;margin:4px 0}.rpsscore div{display:grid;text-align:center}
 .rpsscore b{font-size:40px;line-height:1.05;font-variant-numeric:tabular-nums}.rpsscore span{font-size:12px;color:var(--mut)}.rpsvs{color:var(--mut)}
 .rpsb{font-size:22px;padding:6px 14px}
-.acct{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px}
-.acct div{display:grid;justify-items:center;gap:4px;padding:10px 6px;border-radius:12px;background:var(--sub);border:1px solid var(--line);text-align:center;font-size:12px;position:relative}
-.acct i{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;color:#fff;font-style:normal;font-weight:700;font-size:17px;box-shadow:0 4px 12px -4px rgba(0,0,0,.35)}
+.acct{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px}
+.acct div{display:grid;justify-items:center;gap:2px;padding:7px 4px;border-radius:12px;background:var(--sub);border:1px solid var(--line);text-align:center;font-size:12px;position:relative}
+.acct i{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;color:#fff;font-style:normal;font-weight:700;font-size:14px;box-shadow:0 4px 12px -4px rgba(0,0,0,.35)}
 .acct div.off{opacity:.55}.acct div.off i{filter:grayscale(1)}.acct b{font-weight:600}.acct small{color:var(--mut);line-height:1.2}
 .acct div::after{content:"";position:absolute;top:8px;right:8px;width:8px;height:8px;border-radius:50%;background:var(--unk)}.acct div.on::after{background:var(--ok)}
 .tasks{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:4px;max-height:260px;overflow-y:auto}
@@ -4207,6 +4340,39 @@ svg.dial{width:120px;height:120px;display:block}svg.dial .ring{fill:var(--sub);s
 svg.dial .tick{stroke:var(--mut);stroke-width:2}svg.dial .arrow{fill:var(--acc);transition:transform .25s linear}
 svg.dial .lvl{fill:none;stroke-width:6;stroke-linecap:round}svg.dial text{font:600 10px system-ui,sans-serif;fill:var(--mut);text-anchor:middle}
 .lvl.ok{stroke:var(--ok)}.lvl.warn{stroke:var(--warn)}.lvl.bad{stroke:var(--bad)}.lvl.unk{stroke:var(--line)}
+/* steady layout (26 Nov 2026): parts whose content changes get FIXED space, so no card grows or shrinks while the
+   robot runs (and pushes the cards below it around). The script also never lets a card shrink (holdHeights). */
+.cam.off{aspect-ratio:4/3;min-height:0}
+.chat{height:190px;max-height:none}.log{height:200px;max-height:none}
+#tasklist,#idealist{height:130px;max-height:none;align-content:start}#phdevs{height:110px;max-height:none!important}
+.reply{height:2.9em;overflow:auto}#aimsg{min-height:2.9em}#imumsg,#calnote{min-height:2.9em}#encerr{min-height:1.4em}
+.row>.btn.hide{display:inline-block!important;visibility:hidden}   /* a button that comes and goes keeps its place */
+/* map (26 Nov 2026): floor-plan look - unexplored = hatched paper, explored = floor, obstacles = walls */
+:root{--map-paper:#ece6d8;--map-hatch:rgba(120,104,76,.16);--map-floor:#fbf9f4;--map-wall:#38352f;--map-ink:#5b5345;
+  --map-grid:rgba(91,83,69,.13);--map-grid2:rgba(91,83,69,.26);--map-edge:#c2410c;--map-route:#2563eb;--map-pin:#d97706}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--map-paper:#11151b;--map-hatch:rgba(152,162,179,.08);
+  --map-floor:#202836;--map-wall:#dfe4ec;--map-ink:#a8b1bf;--map-grid:rgba(168,177,191,.09);--map-grid2:rgba(168,177,191,.2);
+  --map-edge:#fb923c;--map-route:#6ea8fe;--map-pin:#fbbf24}}
+:root[data-theme="dark"]{--map-paper:#11151b;--map-hatch:rgba(152,162,179,.08);--map-floor:#202836;--map-wall:#dfe4ec;
+  --map-ink:#a8b1bf;--map-grid:rgba(168,177,191,.09);--map-grid2:rgba(168,177,191,.2);--map-edge:#fb923c;--map-route:#6ea8fe;--map-pin:#fbbf24}
+.map{background:var(--map-paper);border:1px solid var(--line)}
+.legend i.lw{background:var(--map-wall)}.legend i.lf{background:var(--map-floor);outline:1px solid var(--line)}
+.legend i.lu{background:repeating-linear-gradient(45deg,var(--map-paper) 0 3px,var(--map-hatch) 3px 4px);outline:1px solid var(--line)}
+.legend i.le{background:var(--map-edge)}.legend i.lr{background:var(--map-route);border-radius:50%}
+.legend i.lp{background:var(--map-pin);border-radius:50% 50% 50% 0;transform:rotate(-45deg)}
+.mapbar{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center}
+/* voices: round buttons */
+.voices{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0 2px;min-height:86px}
+.vbtn{display:grid;justify-items:center;align-content:start;gap:5px;width:78px;padding:0;border:0;background:none;cursor:pointer;
+  color:var(--mut);font:inherit;font-size:11px;line-height:1.25}
+.vbtn i{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:24px;background:var(--sub);
+  border:2px solid var(--line);transition:transform .15s,border-color .15s,box-shadow .15s}
+.vbtn:hover i{border-color:var(--acc);transform:translateY(-1px)}.vbtn:active i{transform:scale(.95)}
+.vbtn.on i{border-color:var(--acc);background:var(--acc-s);box-shadow:0 0 0 4px color-mix(in srgb,var(--acc) 22%,transparent)}
+.vbtn.on{color:var(--fg);font-weight:600}.vbtn span{height:2.5em;text-align:center}
+.vbtn.talking i{animation:vpulse .9s ease-in-out infinite}
+@keyframes vpulse{50%{box-shadow:0 0 0 8px color-mix(in srgb,var(--acc) 10%,transparent)}}
+#voicest{min-height:1.4em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 </style></head><body>
 <header class="top">
   <h1>Desk robot</h1>
@@ -4252,6 +4418,8 @@ svg.dial .lvl{fill:none;stroke-width:6;stroke-linecap:round}svg.dial text{font:6
     <label class="chk"><input type="checkbox" id="speak" onchange="setSpeak(this.checked)"> 🔊 Speak replies here</label>
   </div>
   <div class="hint" id="aimsg"></div>
+  <div class="voices" id="voices" role="radiogroup" aria-label="Voice"></div>
+  <div class="hint" id="voicest"></div>
 </section>
 
 <section class="card" data-card="phone" data-title="Phone"><h2><span class="grip" title="Drag to move">⠿</span>Phone <span class="r hint" id="phone-st"></span><span class="tools"><button class="tbtn" onclick="toggleWide(this)" title="Wider / narrower">⇔</button><button class="tbtn" onclick="hideCard(this)" title="Remove this card (＋ Cards brings it back)">✕</button></span></h2>
@@ -4323,7 +4491,7 @@ svg.dial .lvl{fill:none;stroke-width:6;stroke-linecap:round}svg.dial text{font:6
 <section class="card" data-card="drive" data-title="Drive"><h2><span class="grip" title="Drag to move">⠿</span>Drive <span class="r hint">arrow keys · Space stops</span><span class="tools"><button class="tbtn" onclick="toggleWide(this)" title="Wider / narrower">⇔</button><button class="tbtn" onclick="hideCard(this)" title="Remove this card (＋ Cards brings it back)">✕</button></span></h2>
   <div class="pad">
     <button onclick="send('spin left')" title="Spin left (full turn)">⟲<small>spin</small></button>
-    <button onclick="drive('forward')" title="Forward">▲<small>fwd</small></button>
+    <button onclick="drive('forward')" title="Forward (the Forward/back setting below decides which way that is)">▲<small>fwd</small></button>
     <button onclick="send('spin right')" title="Spin right (full turn)">⟳<small>spin</small></button>
     <button onclick="send('left')" title="Turn left ~90°">◀<small>left</small></button>
     <button class="stp" onclick="send('stop')">STOP</button>
@@ -4332,6 +4500,8 @@ svg.dial .lvl{fill:none;stroke-width:6;stroke-linecap:round}svg.dial text{font:6
     <button onclick="drive('back')" title="Backward">▼<small>back</small></button>
     <span></span>
   </div>
+  <div class="row"><label title="Which way 'forward' drives, for the pad, arrow keys, typed commands, voice and the assistant (saved on the robot)">Fwd/back</label>
+    <div class="seg" id="swapseg"><button data-w="off" onclick="send('drive swap off')">Normal</button><button data-w="on" onclick="send('drive swap on')">Swapped</button></div></div>
   <div class="row"><label>Speed</label><input type="range" id="speed" min="0.1" max="1" step="0.05"
     oninput="$('speedv').textContent=(+this.value).toFixed(2)" onchange="send('speed '+this.value)"><span class="val" id="speedv">–</span></div>
   <div class="row"><label title="Use when Forward drives backwards: the motors are wired the other way round">Motors</label><div class="seg" id="motseg"><button data-m="normal" onclick="send('motors normal')">Normal</button><button data-m="reverse" onclick="send('motors reverse')" title="Flip both motors (saved on the robot)">Reversed</button></div><span class="hint" id="motst"></span></div>
@@ -4386,60 +4556,7 @@ svg.dial .lvl{fill:none;stroke-width:6;stroke-linecap:round}svg.dial text{font:6
   </div>
   <div class="hint" id="encerr"></div>
 
-  <div class="calbox" id="calbox">
-    <div id="calsaved"></div>
-    <div class="row" style="margin-bottom:0;flex-wrap:wrap">
-      <button class="btn pri" id="calbtn" onclick="openWiz('auto')">Auto calibrate</button>
-      <button class="btn" id="spinbtn" onclick="openWiz('spin')" title="Needs the distance calibration first">Calibrate turning</button>
-      <button class="btn" onclick="openWiz('hand')">By hand…</button>
-    </div>
-    <div class="hint" id="calnote" style="margin-top:8px;white-space:pre-wrap"></div>
-  </div>
-
-  <div class="calbox hide" id="wiz-auto">
-    <b>Automatic calibration</b>
-    <ol class="hint" style="margin:6px 0 10px;padding-left:18px">
-      <li>Put the robot on the desk with at least <b id="needcm">45</b> cm clear in front of it.</li>
-      <li>Mark where its front edge is now (tape or a pencil line).</li>
-      <li>Press <b>Drive</b>. It drives forward about <input class="num" id="autocm" type="number" value="25" min="5" max="100" style="width:64px;padding:3px 6px" oninput="$('needcm').textContent=Math.round(+this.value+20)"> cm by itself and stops.</li>
-      <li>Measure how far it really moved and enter it. That is all.</li>
-    </ol>
-    <div class="row"><button class="btn pri" onclick="startAuto()">Drive</button><button class="btn" onclick="closeWiz()">Cancel</button></div>
-  </div>
-
-  <div class="calbox hide" id="wiz-spin">
-    <b>Turning calibration</b> <span class="hint">(optional, improves the heading)</span>
-    <p class="hint" style="margin:6px 0 10px">The robot spins <b>left</b> about one full turn on the spot. Note where its front
-      points before you start; afterwards tell how far it turned. Keep about 10 cm clear on both sides.</p>
-    <div class="row"><button class="btn pri" onclick="wiz=null;send('calibrate spin')">Spin</button><button class="btn" onclick="closeWiz()">Cancel</button></div>
-  </div>
-
-  <div class="calbox hide" id="calsetup">
-    <b>Calibrate by hand</b>
-    <p class="hint" style="margin:4px 0 10px">The motors stay off. Lift the robot, then turn each wheel forward by hand,
-      a whole number of turns. Needs the wheel diameter.</p>
-    <div class="row"><label>Wheel Ø</label><input class="num" id="caldia" type="number" min="10" max="500" step="1"> <span class="hint">mm</span></div>
-    <div class="row"><label>Turns</label><input class="num" id="calturns" type="number" min="1" max="100" step="1" value="10"> <span class="hint">per wheel</span></div>
-    <div class="row"><button class="btn pri" onclick="startHand()">Start</button><button class="btn" onclick="closeWiz()">Cancel</button></div>
-  </div>
-
-  <div class="calbox hide" id="calrun">
-    <div class="steps"><span id="st1">1 · Left wheel</span><span id="st2">2 · Right wheel</span></div>
-    <div id="calinstr"></div>
-    <div class="row" style="align-items:baseline"><span class="counter" id="calcount">0</span><span class="hint" id="calest">counts</span></div>
-    <div class="row"><button class="btn pri" id="calnext" onclick="send('calibrate next')">Done</button>
-      <button class="btn" onclick="send('calibrate cancel')">Cancel</button></div>
-  </div>
-
-  <div class="calbox hide" id="calauto">
-    <div class="steps"><span id="sa1">1 · Drive</span><span id="sa2">2 · Measure</span></div>
-    <div id="cainstr"></div>
-    <div class="row" style="align-items:baseline"><span class="counter" id="cacount">–</span><span class="hint">counts L / R</span></div>
-    <div class="row hide" id="carow"><input class="num" id="caval" type="number" step="0.1" min="0"
-      onkeydown="if(event.key==='Enter')finishAuto()"> <span class="hint" id="caunit">cm</span>
-      <button class="btn pri" onclick="finishAuto()">Save</button></div>
-    <div class="row"><button class="btn" onclick="send('calibrate cancel')">Cancel</button></div>
-  </div>
+  <div class="hint" style="margin-top:8px">Calibration: run <code>python3 calibrate.py</code> on the robot; it puts the values in the CALIBRATION block at the top of simplified_code.py.</div>
 </section>
 
 <section class="card" data-card="oled-screen" data-title="OLED screen"><h2><span class="grip" title="Drag to move">⠿</span>OLED screen <span class="r hint" id="oledst"></span><span class="tools"><button class="tbtn" onclick="toggleWide(this)" title="Wider / narrower">⇔</button><button class="tbtn" onclick="hideCard(this)" title="Remove this card (＋ Cards brings it back)">✕</button></span></h2>
@@ -4451,9 +4568,12 @@ svg.dial .lvl{fill:none;stroke-width:6;stroke-linecap:round}svg.dial text{font:6
 </section>
 
 <section class="card" data-card="obstacle-map" data-title="Map (sensor fusion)"><h2><span class="grip" title="Drag to move">⠿</span>Map <span class="r"><span class="seg" id="mapmode"><button data-m="map" class="on">Map</button><button data-m="conf" title="Sensor fusion: how sure the robot is about each cell">Confidence</button></span></span><span class="tools"><button class="tbtn" onclick="toggleWide(this)" title="Wider / narrower">⇔</button><button class="tbtn" onclick="hideCard(this)" title="Remove this card (＋ Cards brings it back)">✕</button></span></h2>
-  <canvas class="map" id="map" width="560" height="560"></canvas>
-  <div class="legend"><span><i style="background:var(--fg)"></i>obstacle</span><span><i style="background:var(--free)"></i>free</span>
-    <span><i style="background:var(--acc)"></i>robot</span><span><i style="background:var(--warn);border-radius:50%"></i>object</span><span><i style="background:var(--bad)"></i>desk edge</span><span>grid 0.5 m</span>
+  <canvas class="map" id="map" width="840" height="840"></canvas>
+  <div class="legend"><span><i class="lw"></i>obstacle</span><span><i class="lf"></i>explored</span><span><i class="lu"></i>unexplored</span>
+    <span><i class="le"></i>desk edge</span><span><i class="lr"></i>robot &amp; route</span><span><i class="lp"></i>object</span><span>grid 0.5 m</span></div>
+  <div class="mapbar"><button class="btn" style="padding:3px 10px" onclick="downloadMap('png')" title="The map as a picture, with title, scale and legend">⬇ Map image</button>
+    <button class="btn" style="padding:3px 10px" onclick="downloadMap('json')" title="The raw map: cells, route, objects and the robot's pose">⬇ Map data</button>
+    <button class="btn pri" id="scanbtn" style="padding:3px 10px" onclick="send('map scan')" title="Spin once on the spot in 30° steps, pausing at each, so the sonars and camera map everything around (STOP cancels)">⟳ Scan around</button>
     <button class="btn" style="margin-left:auto;padding:3px 10px" onclick="send('map reset')">Reset map</button></div>
   <div class="row" style="flex-wrap:wrap;margin:8px 0 0"><label title="Simultaneous localisation and mapping: sonar scans are matched against the map to correct wheel and gyro drift">SLAM</label>
     <div class="seg" id="slamseg"><button data-s="off" onclick="send('slam off')">Off</button><button data-s="on" onclick="send('slam on')">On</button></div>
@@ -4492,12 +4612,60 @@ async function takePhoto(){const m=$('photomsg'),b=$('photobtn');b.disabled=true
   b.disabled=false;state()}
 // ----- assistant: chat, browser speech output, microphone -----
 let aiSeen=null,aiDrawn='',speakOn=false,rec=null,recTimer=null,srec=null;
-try{speakOn=localStorage.getItem('robot-speak')==='1'}catch(e){}
+try{speakOn=localStorage.getItem('robot-speak')!=='0'}catch(e){speakOn=true}   // on unless switched off
 $('speak').checked=speakOn;
 function setSpeak(on){speakOn=on;try{localStorage.setItem('robot-speak',on?'1':'0')}catch(e){}
-  if(on)speak('Okay, I will talk here.');else if('speechSynthesis' in window)speechSynthesis.cancel()}
-function speak(t){if(!speakOn||!('speechSynthesis' in window)||!t)return;
-  const u=new SpeechSynthesisUtterance(t);u.pitch=1.6;u.rate=1.05;speechSynthesis.speak(u)}
+  if(on)speak('Okay, I will talk here.');else hush()}
+// Voices (26 Nov 2026): replies are spoken one after another in the chosen voice. Natural MP3s come from the
+// robot (/api/tts, edge-tts); if it can't make them, this browser's best voice is used with the same character.
+const SQ=[];let speaking=false,ttsAudio=null,ttsDownUntil=0,voicePending=null;
+function hush(){SQ.length=0;if(ttsAudio){ttsAudio.pause();ttsAudio=null}if('speechSynthesis' in window)speechSynthesis.cancel();speaking=false;talking(false)}
+function speak(t){if(!speakOn||!t)return;SQ.push(String(t));if(!speaking)nextSpeak()}
+function talking(on){document.querySelectorAll('.vbtn').forEach(b=>b.classList.toggle('talking',on&&b.classList.contains('on')))}
+function vpreset(id){const v=S&&S.voice;return (v&&v.presets.find(p=>p.id===id))||{id:'normal',gender:'female',pitch:1,rate:1}}
+async function nextSpeak(){const t=SQ.shift();if(t===undefined){speaking=false;talking(false);return}
+  speaking=true;talking(true);const v=S&&S.voice,id=voicePending||(v?v.voice:'normal');
+  if(v&&v.natural&&Date.now()>ttsDownUntil){
+    try{const r=await fetch('/api/tts?voice='+encodeURIComponent(id)+'&text='+encodeURIComponent(t));
+      if(r.ok){const url=URL.createObjectURL(await r.blob()),a=new Audio(url);ttsAudio=a;
+        const pb=vpreset(id).playback||1;if(pb!==1){a.preservesPitch=false;a.mozPreservesPitch=false;a.webkitPreservesPitch=false;a.playbackRate=pb}  // chipmunk: faster AND higher
+        let fin=false;const done=()=>{if(fin)return;fin=true;URL.revokeObjectURL(url);if(ttsAudio===a)ttsAudio=null;nextSpeak()};
+        a.onended=done;a.onerror=done;
+        try{await a.play();return}
+        catch(e){fin=true;URL.revokeObjectURL(url);ttsAudio=null;
+          if(e.name==='NotAllowedError'){aiMsg('Click anywhere on this page once so I can talk (browsers block sound until you do).','t-warn');
+            SQ.length=0;speaking=false;talking(false);return}}}
+      else ttsDownUntil=Date.now()+60000}                // the robot can't make speech now: browser voice for a minute
+    catch(e){ttsDownUntil=Date.now()+60000}}
+  browserSay(t,vpreset(id),nextSpeak)}
+function bestVoice(g,prefer){if(!('speechSynthesis' in window))return null;
+  const vs=speechSynthesis.getVoices().filter(v=>/^en([-_]|$)/i.test(v.lang));if(!vs.length)return null;
+  const nat=v=>/(Natural|Neural|Online|Google|Premium|Enhanced)/i.test(v.name);
+  for(const want of prefer||[]){const re=new RegExp('\\b'+want.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\b','i');   // the preset's own voices first
+    const hit=vs.filter(v=>re.test(v.name)).sort((a,b)=>nat(b)-nat(a))[0];if(hit)return hit}
+  const F=/(Aria|Jenny|Ava|Emma|Michelle|Sonia|Libby|Natasha|Clara|Samantha|Karen|Moira|Tessa|Zira|Susan|Hazel|Female|Google US English$)/i,
+        M=/(Guy|Andrew|Brian|Christopher|Eric|Davis|Roger|Steffan|Ryan|Thomas|William|Daniel|Alex|Fred|David|Mark|George|\bMale)/i;
+  const score=v=>(/(Natural|Neural|Online|Google|Premium|Enhanced)/i.test(v.name)?10:0)+(/en[-_]US/i.test(v.lang)?2:0)+
+    (g==='female'?(F.test(v.name)?5:M.test(v.name)?-5:0):g==='male'?(M.test(v.name)&&!/Female/i.test(v.name)?5:F.test(v.name)?-5:0):0);
+  return vs.slice().sort((a,b)=>score(b)-score(a))[0]}
+function browserSay(t,p,cb){if(!('speechSynthesis' in window))return cb();
+  const u=new SpeechSynthesisUtterance(t),bv=bestVoice(p.gender,p.prefer);if(bv)u.voice=bv;u.pitch=p.pitch;u.rate=p.rate;
+  let fin=false;const done=()=>{if(fin)return;fin=true;cb()};u.onend=done;u.onerror=done;
+  setTimeout(done,2500+t.length*110);speechSynthesis.speak(u)}         // some browsers never fire onend
+function renderVoice(v){const box=$('voices');
+  if(!v){if(box.dataset.built){box.dataset.built='';box.innerHTML=''}   // the robot is (re)starting: rebuilt when voices are back
+    $('voicest').textContent=S&&S.basic?'Voices are off in basic mode':'Voices start with the robot…';return}
+  const ids=v.presets.map(p=>p.id).join(',');
+  if(box.dataset.built!==ids){box.dataset.built=ids;
+    box.innerHTML=v.presets.map(p=>`<button class="vbtn" role="radio" data-v="${esc(p.id)}" onclick="pickVoice('${esc(p.id)}')" title="${esc(p.label)} voice"><i>${esc(p.icon)}</i><span>${esc(p.label)}</span></button>`).join('')}
+  const cur=voicePending||v.voice;
+  box.querySelectorAll('.vbtn').forEach(b=>{const on=b.dataset.v===cur;b.classList.toggle('on',on);b.setAttribute('aria-checked',on)});
+  const st=$('voicest');st.className='hint'+(v.natural&&v.error?' t-warn':'');
+  st.textContent=!v.natural?'Browser voices · for natural ones: pip install edge-tts on the robot':
+    v.error?'⚠ '+v.error+' · using this browser\'s voice':'Natural voices (Microsoft neural, made by the robot)'}
+async function pickVoice(id){voicePending=id;hush();
+  if(!speakOn){speakOn=true;$('speak').checked=true;try{localStorage.setItem('robot-speak','1')}catch(e){}}
+  if(S)renderVoice(S.voice);await send('voice '+id);setTimeout(()=>{voicePending=null},1500)}
 function aiMsg(t,cls){const m=$('aimsg');m.className='hint'+(cls?' '+cls:'');m.textContent=t}
 async function ask(t,cmd){aiMsg('Thinking…');
   try{const r=await fetch('/api/cmd',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cmd:(cmd||'ask')+' '+t})});
@@ -4523,13 +4691,31 @@ async function mic(){
   let stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:true})}
   catch(e){return aiMsg('Microphone blocked: '+e.message,'t-bad')}
   const chunks=[];rec=new MediaRecorder(stream);rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+  const vad=listenForSilence(stream,()=>{if(rec&&rec.state==='recording')rec.stop()});   // auto-stop: silence after speech
   rec.onstop=async()=>{stream.getTracks().forEach(t=>t.stop());clearTimeout(recTimer);micIdle();
+    const heard=vad.stop();
+    if(!heard){rec=null;return aiMsg('I didn\'t hear anything - click Talk and speak (it stops by itself when you pause)','t-warn')}
     const blob=new Blob(chunks,{type:(rec.mimeType||'audio/webm')});rec=null;aiMsg('Transcribing…');
     try{const r=await fetch('/api/voice',{method:'POST',headers:{'Content-Type':blob.type},body:blob});const j=await r.json();
       if(j.error)aiMsg(j.error,'t-bad');else{const x=j.reply||'';aiMsg(x.startsWith('Robot: ')?'Heard: “'+j.text+'”':x,x.startsWith('Robot: ')?'':'t-bad')}}
     catch(e){aiMsg('Robot not reachable','t-bad')}state()};
   rec.start();recTimer=setTimeout(()=>{if(rec&&rec.state==='recording')rec.stop()},15000);
-  micBusy('■ Stop');aiMsg('Listening… click Stop when you are done (max 15 s)')}
+  micBusy('■ Stop');aiMsg('Listening… speak in English; it sends by itself when you pause (or click Stop)')}
+// Voice activity: the microphone level every 50 ms against the room's noise floor (measured in the first 0.3 s).
+// After speech, VAD_SILENCE_MS of quiet stops the recording (-> it is sent); no speech in VAD_NOTHING_MS -> stop, not sent.
+const VAD_SILENCE_MS=900,VAD_NOTHING_MS=6000;
+function listenForSilence(stream,done){let ctx,timer,heard=false;
+  try{ctx=new (window.AudioContext||window.webkitAudioContext)();const an=ctx.createAnalyser();an.fftSize=1024;
+    ctx.createMediaStreamSource(stream).connect(an);const buf=new Float32Array(an.fftSize),t0=performance.now();
+    let floor=0,nf=0,lastLoud=0;
+    timer=setInterval(()=>{an.getFloatTimeDomainData(buf);let e=0;for(const v of buf)e+=v*v;const rms=Math.sqrt(e/buf.length),now=performance.now();
+      if(now-t0<300){floor+=rms;nf++;return}
+      const base=nf?floor/nf:0.005,loud=rms>Math.max(0.015,base*3);
+      if(loud){heard=true;lastLoud=now}
+      if(heard&&now-lastLoud>VAD_SILENCE_MS){clearInterval(timer);done()}
+      else if(!heard&&now-t0>VAD_NOTHING_MS){clearInterval(timer);done()}},50)}
+  catch(e){heard=true}                    // no Web Audio: fall back to Stop / the 15 s limit, always send
+  return{stop(){clearInterval(timer);try{ctx&&ctx.close()}catch(e){}return heard}}}
 function renderAI(a){if(!a)return;const b=a.brains||{};
   const ks=Object.keys(b).filter(k=>!presenting()||(b[k].key&&!b[k].error));
   $('aist').textContent=!a.enabled?'AI off (offline rules)':ks.map(k=>`${k} ${b[k].key?(b[k].error?'⚠ error':'✓'):'(no key)'}`).join(' · ');
@@ -4546,7 +4732,8 @@ function renderAI(a){if(!a)return;const b=a.brains||{};
 document.querySelectorAll('#durs button,#dists button').forEach(b=>b.onclick=()=>{dur=b.dataset.d;
   document.querySelectorAll('#durs button,#dists button').forEach(x=>x.classList.toggle('on',x===b))});
 document.addEventListener('keydown',e=>{if(['INPUT','TEXTAREA'].includes(e.target.tagName))return;
-  const k={ArrowUp:'forward 0.4',ArrowDown:'back 0.4',ArrowLeft:'left 0.3',ArrowRight:'right 0.3',' ':'stop'}[e.key];
+  const k={ArrowUp:'forward 0.4',ArrowDown:'back 0.4',     // the robot's 'drive swap' setting decides the real direction
+ArrowLeft:'left 0.3',ArrowRight:'right 0.3',' ':'stop'}[e.key];
   if(k){e.preventDefault();send(k)}});
 
 function openWiz(w){wiz=w;const sv=S&&S.calibration.saved;
@@ -4753,7 +4940,7 @@ function renderBroken(s){const e=s.encoders||{},im=s.imu,o=s.oled,ph=s.phone,acc
   for(const n of ['front','rear','left','right']){const dead=stable('sonar:'+n,s.sonar[n]==null);['b-','t-'].forEach(p=>{const x=$(p+n);if(x)x.classList.toggle('brk',dead)})}
   for(const n of ['front','rear']){const x=$('ir-'+n);if(x)x.classList.toggle('brk',stable('ir:'+n,s.floor[n]==null))}
   const v=s.vision;['detst','dets','detbtn'].forEach(i=>{const x=$(i);if(x)x.classList.toggle('brk',!v||!v.model)})}
-const RENDERERS=[s=>renderMotors(s),s=>renderSlam(s),s=>renderSounds(s.sounds),s=>renderDance(s.dance),s=>renderApis(s.apis),s=>renderIdeas(s.ideas),s=>renderAccounts(s.accounts),s=>renderGestures(s.gestures),s=>renderRps(s.rps),s=>renderPhone(s.phone),s=>renderAI(s.assistant),s=>renderTasks(s.tasks),s=>renderFocus(s.focus),s=>renderPeople(s.people),s=>renderNotes(s.notes)];
+const RENDERERS=[s=>renderMotors(s),s=>renderSlam(s),s=>renderSounds(s.sounds),s=>renderDance(s.dance),s=>renderApis(s.apis),s=>renderIdeas(s.ideas),s=>renderAccounts(s.accounts),s=>renderGestures(s.gestures),s=>renderRps(s.rps),s=>renderPhone(s.phone),s=>renderAI(s.assistant),s=>renderVoice(s.voice),s=>renderTasks(s.tasks),s=>renderFocus(s.focus),s=>renderPeople(s.people),s=>renderNotes(s.notes)];
 function render(){const s=S;if(!s)return;
   for(const f of RENDERERS){try{f(s)}catch(e){console.warn('card render failed',e)}}
   try{renderCore(s)}catch(e){console.warn('render failed',e)}
@@ -4768,10 +4955,12 @@ function renderCore(s){
   else if(e.stuck){b.className='banner bad';b.textContent=`⚠ ${e.stuck} wheel stuck - the motors were stopped. Check the wheel, then drive again.`}
   else if(s.calibration&&s.calibration.active){b.className='banner';b.textContent='Encoder calibration in progress - driving is disabled until it finishes or is cancelled.'}
   else if(s.calibration&&/^(Calibration failed|Turning calibration failed)/.test(s.calibration.last||'')){b.className='banner bad';b.textContent=s.calibration.last}
-  else if(s.nav&&s.nav.active){b.className='banner';b.textContent=`Going to ${s.nav.target}: ${s.nav.step} - Space or STOP cancels`}
+  else if(s.nav&&s.nav.active){b.className='banner';b.textContent=(s.nav.target==='scan'?'Scanning all around':`Going to ${s.nav.target}`)+`: ${s.nav.step} - Space or STOP cancels`}
   else if(s.blocked){b.className='banner';b.textContent='Last move blocked: '+s.blocked}
   else if(s.obstacles_ignored){b.className='banner bad';b.textContent='Obstacles are ignored: the sonars will not stop the robot (desk edges, lifting, tilt and bumps still do).'}
   else b.className='banner hide';
+  document.querySelectorAll('#swapseg button').forEach(x=>x.classList.toggle('on',(x.dataset.w==='on')===!!s.drive_swap));
+  {const sb=$('scanbtn');if(sb){const sc=!!(s.nav&&s.nav.active&&s.nav.target==='scan');sb.disabled=!!(s.nav&&s.nav.active)||!!lf.lifted;sb.textContent=sc?'⟳ Scanning…':'⟳ Scan around'}}
   document.querySelectorAll('#obst button').forEach(x=>x.classList.toggle('on',(x.dataset.o==='ignore')===!!s.obstacles_ignored));
   // sensors
   const L=s.limits||{};$('limits').textContent=s.obstacles_ignored?'obstacle stops OFF':`stops at ${Math.round((L.front||0)*100)} cm front/rear · ${Math.round((L.left||0)*100)} cm sides`;
@@ -4814,6 +5003,7 @@ function renderCore(s){
   else{$('imuarrow').style.transform='';cls($('imulvl'),'lvl unk');
     $('imukv').innerHTML=`<dt>status</dt><dd class="t-mut" style="white-space:normal;text-align:left">${esc(im?im.status:'started with --no-imu')}</dd>`}
   $('imumsg').textContent=im?(im.message||`Stops moves above ${lim.toFixed(0)}° tilt and on bumps over ${(L.bump_g||0).toFixed(1)} g.`):'';
+  if($('calbox')){
   // calibration
   const cal=s.calibration||{},sv=cal.saved,act=cal.active,mode=act&&act.mode;
   if(act)wiz=null;
@@ -4852,6 +5042,7 @@ function renderCore(s){
        (spin&&act.gyro_deg?` <button class="btn" style="padding:3px 10px" onclick="send('calibrate turned gyro')">Use the gyro: ${act.gyro_deg.toFixed(0)}°</button>`:'');
     $('cacount').textContent=act.delta?act.delta[0]+' / '+act.delta[1]:'—';
     show('carow',!driving);$('caunit').textContent=spin?'degrees':'cm';$('caval').placeholder=spin?'e.g. 340':'e.g. 24.5'}
+  }
   // camera
   $('camst').textContent=s.camera||'';const img=$('cam');
   camVideo(s,img);
@@ -4892,34 +5083,106 @@ setInterval(()=>{const img=$('cam');if(!img||!img.src||!S||!S.camera_live||docum
   catch(e){}                                   // nothing decoded yet: counts as "not changing"
   if(Date.now()-camSame>CAM_STALL_MS&&Date.now()-camRetry>CAM_STALL_MS){camRetry=Date.now();console.info('camera stalled, reconnecting');camConnect(img)}},1000);
 $('cam').addEventListener('error',()=>setTimeout(()=>{const img=$('cam');if(S&&S.camera_live&&img.src)camConnect(img)},1500));   // the page's HTML is above this script
-async function state(){try{const t0=performance.now(),r=await fetch('/api/state');S=await r.json();rtt=performance.now()-t0;pose=S.pose;failCount=0;render()}
+async function state(){try{const t0=performance.now(),r=await fetch('/api/state');S=await r.json();rtt=performance.now()-t0;pose=S.pose;failCount=0;render();holdHeights()}
   catch(e){if(++failCount>2){$('conndot').className='dot off';$('modetxt').textContent='disconnected'}}}
 
-async function drawMap(){try{const m=await (await fetch('/api/map')).json();const c=$('map'),g=c.getContext('2d'),n=m.n,px=c.width/n;
-  const st=getComputedStyle(document.documentElement),col=v=>st.getPropertyValue(v).trim();
-  g.clearRect(0,0,c.width,c.height);
-  if(MAPMODE==='conf'&&m.conf){const okc=col('--ok'),badc=col('--bad'),warnc=col('--warn');
+// ----- map (26 Nov 2026): drawn like a floor plan; the same painter makes the downloadable picture -----
+let MAPDATA=null;
+function mapCols(){const st=getComputedStyle(document.documentElement),c=v=>st.getPropertyValue(v).trim();
+  return {paper:c('--map-paper'),hatch:c('--map-hatch'),floor:c('--map-floor'),wall:c('--map-wall'),ink:c('--map-ink'),
+    grid:c('--map-grid'),grid2:c('--map-grid2'),edge:c('--map-edge'),route:c('--map-route'),pin:c('--map-pin'),
+    ok:c('--ok'),bad:c('--bad'),warn:c('--warn'),card:c('--card'),fg:c('--fg'),mut:c('--mut'),line:c('--line')}}
+function hatchOf(g,C,k){const s=Math.max(6,Math.round(9*k)),p=document.createElement('canvas');p.width=p.height=s;
+  const h=p.getContext('2d');h.fillStyle=C.paper;h.fillRect(0,0,s,s);h.strokeStyle=C.hatch;h.lineWidth=Math.max(1,k);
+  h.beginPath();h.moveTo(0,s);h.lineTo(s,0);h.moveTo(-s,s);h.lineTo(s,-s);h.moveTo(0,2*s);h.lineTo(2*s,0);h.stroke();
+  return g.createPattern(p,'repeat')}
+function halo(g,t,x,y,C,k,font,color,align){g.font=font;g.textAlign=align||'center';g.textBaseline='middle';g.lineJoin='round';
+  g.lineWidth=3.5*k;g.strokeStyle=C.paper;g.strokeText(t,x,y);g.fillStyle=color||C.ink;g.fillText(t,x,y)}
+function paintMap(g,W,m,o){const C=o.C,n=m.n,cell=m.cell,px=W/n,k=W/560,X=x=>(x/cell+n/2)*px,Y=y=>(n/2-y/cell)*px,M=d=>d/cell*px;
+  g.save();g.beginPath();g.rect(0,0,W,W);g.clip();
+  g.fillStyle=hatchOf(g,C,k);g.fillRect(0,0,W,W);                                 // unexplored: hatched paper
+  if(o.mode==='conf'&&m.conf){
     for(let j=0;j<n;j++)for(let i=0;i<n;i++){const ch=m.conf[j*n+i];if(ch==='-')continue;
-      if(ch==='E'){g.fillStyle=badc;g.globalAlpha=1}else if(ch==='O'){g.fillStyle=warnc;g.globalAlpha=.85}
-      else{const v=+ch;g.fillStyle=v>=5?badc:okc;g.globalAlpha=.12+.8*Math.abs(v-4.5)/4.5}
+      if(ch==='E'){g.fillStyle=C.bad;g.globalAlpha=1}else if(ch==='O'){g.fillStyle=C.warn;g.globalAlpha=.85}
+      else{const v=+ch;g.fillStyle=v>=5?C.bad:C.ok;g.globalAlpha=.12+.8*Math.abs(v-4.5)/4.5}
       g.fillRect(i*px,(n-1-j)*px,Math.ceil(px),Math.ceil(px))}g.globalAlpha=1}
-  else for(let j=0;j<n;j++){const row=m.rows[j];for(let i=0;i<n;i++){const ch=row[i];if(ch===' ')continue;
-    g.fillStyle=ch==='#'?col('--fg'):ch==='!'?col('--bad'):col('--free');g.fillRect(i*px,(n-1-j)*px,Math.ceil(px),Math.ceil(px))}}
-  if(m.raw_trail&&m.raw_trail.length>1){g.strokeStyle=col('--warn');g.globalAlpha=.8;g.lineWidth=1.5;g.setLineDash([5,4]);g.beginPath();   // SLAM on: wheels + gyro alone
-    m.raw_trail.forEach(([x,y],k)=>{const X=(x/m.cell+n/2)*px,Y=(n/2-y/m.cell)*px;k?g.lineTo(X,Y):g.moveTo(X,Y)});g.stroke();g.setLineDash([]);g.globalAlpha=1}
-  if(m.trail&&m.trail.length>1){g.strokeStyle=col('--acc');g.globalAlpha=.45;g.lineWidth=2;g.beginPath();
-    m.trail.forEach(([x,y],k)=>{const X=(x/m.cell+n/2)*px,Y=(n/2-y/m.cell)*px;k?g.lineTo(X,Y):g.moveTo(X,Y)});g.stroke();g.globalAlpha=1}
-  g.strokeStyle=col('--line');g.lineWidth=1;const step=0.5/m.cell*px;
-  for(let k=0;k<=c.width;k+=step){g.beginPath();g.moveTo(k,0);g.lineTo(k,c.height);g.stroke();g.beginPath();g.moveTo(0,k);g.lineTo(c.width,k);g.stroke()}
-  const ow=px/m.cell;g.font='600 11px system-ui,sans-serif';g.textAlign='center';
-  for(const o of m.objects||[]){const ox=(o.x/m.cell+n/2)*px,oy=(n/2-o.y/m.cell)*px,rr=Math.max(3,o.radius*ow);
-    g.globalAlpha=0.35+0.65*Math.min(1,(o.p-0.5)*2);g.fillStyle=col('--warn');g.beginPath();g.arc(ox,oy,rr,0,7);g.fill();
-    g.fillStyle=col('--fg');g.fillText(o.label,ox,oy-rr-3);g.globalAlpha=1}
-  const nv=S&&S.nav;if(nv&&nv.active&&nv.x!==null){const tx=(nv.x/m.cell+n/2)*px,ty=(n/2-nv.y/m.cell)*px;
-    g.strokeStyle=col('--acc');g.setLineDash([5,4]);g.lineWidth=2;g.beginPath();g.moveTo((pose.x/m.cell+n/2)*px,(n/2-pose.y/m.cell)*px);g.lineTo(tx,ty);g.stroke();g.setLineDash([])}
-  $('objlist').innerHTML=(m.objects||[]).length?(m.objects.map(o=>`${esc(o.label)} ${Math.round(o.dist_m*100)} cm <button class="btn" style="padding:1px 8px;font-size:11px" onclick="send('go to ${esc(o.label)}')">go</button>`).join(' · ')):'none yet';
-  const cx=(pose.x/m.cell+n/2)*px,cy=(n/2-pose.y/m.cell)*px;g.save();g.translate(cx,cy);g.rotate(-pose.theta);
-  g.fillStyle=col('--acc');g.beginPath();g.moveTo(14,0);g.lineTo(-9,8);g.lineTo(-5,0);g.lineTo(-9,-8);g.closePath();g.fill();g.restore()}catch(e){}}
+  else{const free=new Path2D(),wall=new Path2D(),edge=new Path2D(),rr=typeof wall.roundRect==='function';
+    for(let j=0;j<n;j++){const row=m.rows[j]||'';for(let i=0;i<n;i++){const ch=row[i];if(!ch||ch===' ')continue;const x=i*px,y=(n-1-j)*px;
+      free.rect(x-.5,y-.5,px+1,px+1);                                             // every seen cell is floor underneath
+      if(ch==='#'){const e=px*.14;rr?wall.roundRect(x-e,y-e,px+2*e,px+2*e,px*.35):wall.rect(x-e,y-e,px+2*e,px+2*e)}
+      else if(ch==='!')edge.rect(x,y,px,px)}}
+    g.save();g.shadowColor='rgba(0,0,0,.16)';g.shadowBlur=12*k;g.fillStyle=C.floor;g.fill(free);g.restore();   // explored floor, lifted off the paper
+    paintGrid(g,W,m,C,k,X,Y);
+    g.save();g.shadowColor='rgba(0,0,0,.35)';g.shadowBlur=3*k;g.shadowOffsetY=1.5*k;g.fillStyle=C.wall;g.fill(wall);g.restore();  // walls
+    g.fillStyle=C.edge;g.globalAlpha=.9;g.fill(edge);g.globalAlpha=1}                                          // desk edges
+  if(o.mode==='conf')paintGrid(g,W,m,C,k,X,Y);
+  g.lineCap=g.lineJoin='round';
+  const path=(pts)=>{g.beginPath();pts.forEach(([x,y],i)=>i?g.lineTo(X(x),Y(y)):g.moveTo(X(x),Y(y)))};
+  if(m.raw_trail&&m.raw_trail.length>1){path(m.raw_trail);g.setLineDash([5*k,4*k]);g.strokeStyle=C.warn;g.globalAlpha=.8;g.lineWidth=1.6*k;g.stroke();g.setLineDash([]);g.globalAlpha=1}
+  if(m.trail&&m.trail.length>1){path(m.trail);g.strokeStyle=C.floor;g.lineWidth=6*k;g.globalAlpha=.9;g.stroke();          // route: casing + line
+    g.globalAlpha=1;g.strokeStyle=C.route;g.lineWidth=2.6*k;g.stroke()}
+  {const sx=X(0),sy=Y(0);g.strokeStyle=C.ink;g.lineWidth=1.6*k;g.beginPath();g.moveTo(sx,sy);g.lineTo(sx,sy-16*k);g.stroke();   // start flag
+    g.fillStyle=C.ok;g.beginPath();g.moveTo(sx,sy-16*k);g.lineTo(sx+10*k,sy-12.5*k);g.lineTo(sx,sy-9*k);g.closePath();g.fill();
+    g.fillStyle=C.ink;g.beginPath();g.arc(sx,sy,2*k,0,7);g.fill();halo(g,'start',sx,sy+9*k,C,k,`600 ${10*k}px system-ui,sans-serif`)}
+  const nv=o.nav;if(nv&&nv.active&&nv.x!==null&&nv.x!==undefined){g.strokeStyle=C.route;g.setLineDash([6*k,5*k]);g.lineWidth=2*k;
+    g.beginPath();g.moveTo(X(o.pose.x),Y(o.pose.y));(nv.path&&nv.path.length?nv.path:[[nv.x,nv.y]]).forEach(([x,y])=>g.lineTo(X(x),Y(y)));
+    g.stroke();g.setLineDash([]);
+    g.beginPath();g.arc(X(nv.x),Y(nv.y),7*k,0,7);g.stroke()}
+  for(const ob of m.objects||[]){const ox=X(ob.x),oy=Y(ob.y),a=0.4+0.6*Math.min(1,Math.max(0,(ob.p-0.5)*2));
+    g.globalAlpha=.16*a;g.fillStyle=C.pin;g.beginPath();g.arc(ox,oy,Math.max(3*k,M(ob.radius)),0,7);g.fill();   // its footprint
+    g.globalAlpha=a;const r=6*k,cy=oy-r*2.1;g.beginPath();g.arc(ox,cy,r,Math.PI*0.82,Math.PI*0.18);g.lineTo(ox,oy);g.closePath();  // pin
+    g.save();g.shadowColor='rgba(0,0,0,.3)';g.shadowBlur=3*k;g.shadowOffsetY=1*k;g.fill();g.restore();
+    g.fillStyle=C.card;g.beginPath();g.arc(ox,cy,r*.42,0,7);g.fill();
+    halo(g,ob.label,ox,cy-r-7*k,C,k,`600 ${11*k}px system-ui,sans-serif`,C.fg);g.globalAlpha=1}
+  {const p=o.pose,rx=X(p.x),ry=Y(p.y),fov=62.2*Math.PI/360,R=M(0.6);g.save();g.translate(rx,ry);g.rotate(-p.theta);   // robot
+    const gr=g.createRadialGradient(0,0,0,0,0,R);gr.addColorStop(0,C.route);gr.addColorStop(1,'rgba(0,0,0,0)');
+    g.globalAlpha=.22;g.fillStyle=gr;g.beginPath();g.moveTo(0,0);g.arc(0,0,R,-fov,fov);g.closePath();g.fill();g.globalAlpha=1;   // what the camera sees
+    const br=Math.max(7*k,M(0.08));g.shadowColor='rgba(0,0,0,.35)';g.shadowBlur=4*k;g.fillStyle=C.route;
+    g.beginPath();g.moveTo(br*1.75,0);g.lineTo(br*.55,br*.72);g.lineTo(br*.55,-br*.72);g.closePath();g.fill();   // heading pointer, outside the body
+    g.beginPath();g.arc(0,0,br,0,7);g.fill();g.shadowBlur=0;g.lineWidth=2*k;g.strokeStyle=C.card;g.stroke();
+    g.fillStyle=C.card;g.beginPath();g.arc(0,0,br*.32,0,7);g.fill();g.restore()}
+  {const L=M(0.5),x0=14*k,y0=W-16*k,h=5*k;g.fillStyle=C.paper;g.globalAlpha=.85;g.fillRect(x0-6*k,y0-22*k,L+12*k,h+28*k);g.globalAlpha=1;  // scale bar
+    g.fillStyle=C.ink;g.fillRect(x0,y0,L/2,h);g.fillStyle=C.card;g.fillRect(x0+L/2,y0,L/2,h);g.strokeStyle=C.ink;g.lineWidth=1*k;g.strokeRect(x0,y0,L,h);
+    halo(g,'0',x0,y0-8*k,C,k,`${9*k}px system-ui,sans-serif`);halo(g,'25',x0+L/2,y0-8*k,C,k,`${9*k}px system-ui,sans-serif`);
+    halo(g,'50 cm',x0+L,y0-8*k,C,k,`600 ${9*k}px system-ui,sans-serif`)}
+  {const cx=W-28*k,cy=30*k,r=17*k;g.fillStyle=C.paper;g.globalAlpha=.85;g.beginPath();g.arc(cx,cy,r+4*k,0,7);g.fill();g.globalAlpha=1;   // "compass": start heading
+    g.strokeStyle=C.ink;g.lineWidth=1*k;g.beginPath();g.arc(cx,cy,r,0,7);g.stroke();
+    g.fillStyle=C.bad;g.beginPath();g.moveTo(cx+r-2*k,cy);g.lineTo(cx,cy-4.5*k);g.lineTo(cx,cy+4.5*k);g.closePath();g.fill();
+    g.fillStyle=C.ink;g.beginPath();g.moveTo(cx-r+2*k,cy);g.lineTo(cx,cy-4.5*k);g.lineTo(cx,cy+4.5*k);g.closePath();g.fill();
+    halo(g,'start heading',cx-r-4*k,cy+r+8*k,C,k,`${9*k}px system-ui,sans-serif`,C.ink,'right')}
+  g.restore()}
+function paintGrid(g,W,m,C,k,X,Y){const half=m.n*m.cell/2;g.lineWidth=1*k;
+  for(let t=-half;t<=half+1e-9;t+=0.5){const major=Math.abs(t-Math.round(t))<1e-6;g.strokeStyle=major?C.grid2:C.grid;
+    g.beginPath();g.moveTo(X(t),0);g.lineTo(X(t),W);g.moveTo(0,Y(t));g.lineTo(W,Y(t));g.stroke()}
+  const f=`${9*k}px system-ui,sans-serif`;
+  for(let t=-Math.floor(half);t<=Math.floor(half);t++){if(!t||Math.abs(t)>=half-1e-6)continue;const s=(t>0?'+':'')+t+' m';   // not on the border
+    halo(g,s,X(t),W-6*k,C,k,f);halo(g,s,8*k,Y(t),C,k,f,C.ink,'left')}}
+async function drawMap(){try{const m=await (await fetch('/api/map')).json();MAPDATA=m;const c=$('map');
+  paintMap(c.getContext('2d'),c.width,m,{mode:MAPMODE,C:mapCols(),pose,nav:S&&S.nav});
+  $('objlist').innerHTML=(m.objects||[]).length?(m.objects.map(o=>`${esc(o.label)} ${Math.round(o.dist_m*100)} cm <button class="btn" style="padding:1px 8px;font-size:11px" onclick="send('go to ${esc(o.label)}')">go</button>`).join(' · ')):'none yet'}catch(e){}}
+function saveBlob(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+async function downloadMap(kind){let m;try{m=await (await fetch('/api/map')).json()}catch(e){m=MAPDATA}
+  if(!m){say('Map not available - is the robot reachable?',true);return}
+  const d=new Date(),p=x=>String(x).padStart(2,'0'),stamp=`${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
+  const slam=S&&S.slam&&S.slam.enabled;
+  if(kind==='json'){const out={exported:d.toISOString(),size_m:m.n*m.cell,cell_m:m.cell,cells:m.n,
+      key:{'#':'obstacle','.':'free (explored)',' ':'unexplored','!':'desk edge'},rows_note:'rows[0] is the bottom row (y = -size/2); x grows to the right; the robot started at the centre facing +x',
+      pose:pose,slam:!!slam,rows:m.rows,objects:m.objects,route:m.trail,raw_route:m.raw_trail,confidence:m.conf};
+    return saveBlob(new Blob([JSON.stringify(out,null,1)],{type:'application/json'}),`robot-map-${stamp}.json`)}
+  const C=mapCols(),W=1400,pad=44,top=104,bottom=92,cv=document.createElement('canvas');cv.width=W+2*pad;cv.height=top+W+bottom;
+  const g=cv.getContext('2d');g.fillStyle=C.card;g.fillRect(0,0,cv.width,cv.height);
+  g.fillStyle=C.fg;g.font='700 34px system-ui,sans-serif';g.textAlign='left';g.textBaseline='alphabetic';g.fillText('Desk robot map',pad,58);
+  g.fillStyle=C.mut;g.font='17px system-ui,sans-serif';
+  g.fillText(`${d.toLocaleString()} · ${m.n*m.cell} × ${m.n*m.cell} m · ${Math.round(m.cell*100)} cm cells · SLAM ${slam?'on':'off'}${MAPMODE==='conf'?' · confidence view':''} · robot at ${pose.x.toFixed(2)}, ${pose.y.toFixed(2)} m, ${Math.round(pose.theta*180/Math.PI)}°`,pad,86);
+  g.save();g.translate(pad,top);paintMap(g,W,m,{mode:MAPMODE,C,pose,nav:S&&S.nav});g.restore();
+  g.strokeStyle=C.line;g.lineWidth=2;g.strokeRect(pad,top,W,W);
+  const items=[['wall','obstacle'],['floor','explored'],['paper','unexplored'],['edge','desk edge'],['route','robot & route'],['pin','object'],['ok','start']];
+  let x=pad;const y=top+W+50;g.font='17px system-ui,sans-serif';g.textBaseline='middle';
+  for(const [ck,t] of items){g.fillStyle=C[ck];g.fillRect(x,y-9,18,18);g.strokeStyle=C.line;g.lineWidth=1;g.strokeRect(x,y-9,18,18);
+    g.fillStyle=C.fg;g.fillText(t,x+26,y);x+=26+g.measureText(t).width+28}
+  g.fillStyle=C.mut;g.textAlign='right';g.fillText('grid 0.5 m',pad+W,y);
+  cv.toBlob(b=>b&&saveBlob(b,`robot-map-${stamp}.png`),'image/png')}
 
 $('themebtn').textContent=THEME_LABEL[theme()];
 document.querySelectorAll('#oledmodes button').forEach(b=>b.onclick=()=>send('oled '+b.dataset.m));
@@ -4941,7 +5204,11 @@ function renderNotes(notes){notes=notes||[];const card=$('notes');
   document.querySelectorAll('.card h2 .r').forEach(el=>el.classList.toggle('err',/unavailable|error|failed|not answering|stopped after|can't|could not/i.test(el.textContent)))}
 function togglePresent(on){const p=on===undefined?!document.documentElement.classList.contains('presenting'):on;
   document.documentElement.classList.toggle('presenting',p);$('presbtn').classList.toggle('on',p);$('presbtn').textContent=p?'■ Presenting':'▶ Present';store('robot-present',p)}
-const CARDS=[...document.querySelectorAll('#grid > .card')].map(c=>c.dataset.card);
+// default order (27 Nov 2026): look + talk, then driving and sensing, then fun, then productivity, then links
+const DEFAULT_ORDER=['notes','camera','assistant','drive','sensors','obstacle-map','imu','wheel-encoders','oled-screen',
+  'activity','gestures','rps','dance','phone','focus','tasks','ideas','apis','accounts'];
+const CARDS=[...document.querySelectorAll('#grid > .card')].map(c=>c.dataset.card)
+  .sort((a,b)=>(DEFAULT_ORDER.indexOf(a)+99)%99-(DEFAULT_ORDER.indexOf(b)+99)%99);
 let LAYOUT=store('robot-layout')||{order:[],hidden:[],wide:null};
 function applyLayout(){const g=$('grid'),all=[...g.children];const byId=Object.fromEntries(all.map(c=>[c.dataset.card,c]));
   const order=(LAYOUT.order||[]).filter(id=>byId[id]);for(const id of CARDS)if(!order.includes(id))order.splice(CARDS.indexOf(id),0,id);
@@ -4970,7 +5237,27 @@ document.addEventListener('pointermove',e=>{if(!drag)return;const el=document.el
   over.parentNode.insertBefore(drag,after?over.nextSibling:over)});
 document.addEventListener('pointerup',()=>{if(!drag)return;drag.classList.remove('dragging');drag=null;saveLayout();if(typeof drawMap==='function')drawMap()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('cardmenu').classList.add('hide');if(document.body.classList.contains('editing'))toggleEdit()}});
-applyLayout();togglePresent(!!store('robot-present'));
+// steady layout (26 Nov 2026): a card may grow but never shrinks while the page is open, so a line of text that
+// comes and goes can't make the cards below it jump. Released when the layout itself changes.
+const HELD=new WeakMap();
+// the first few updates only settle the page (buttons for missing hardware hide, lists fill), so heights are
+// held from the 5th update on: before that a card could keep the height of something that was never shown
+let holdN=0;
+function holdHeights(){if(drag||++holdN<5)return;for(const c of document.querySelectorAll('#grid > .card:not(.hide)')){
+  const h=Math.ceil(c.getBoundingClientRect().height);if(h>(HELD.get(c)||0)+1){HELD.set(c,h);c.style.minHeight=h+'px'}}}
+function releaseHeights(){document.querySelectorAll('#grid > .card').forEach(c=>{HELD.delete(c);c.style.minHeight=''})}
+let rzTimer=0;addEventListener('resize',()=>{clearTimeout(rzTimer);rzTimer=setTimeout(()=>{releaseHeights();holdHeights()},250)});
+for(const f of ['applyLayout','toggleWide','toggleEdit','closeWiz','togglePresent']){const orig=window[f];
+  window[f]=function(...a){const r=orig.apply(this,a);releaseHeights();requestAnimationFrame(holdHeights);return r}}
+// packed layout (27 Nov 2026): the grid has 4px rows; each card spans the rows its own height needs, and
+// 'dense' placement drops the next card into the gap under a short one, so no column is left with empty space.
+let packQ=0;function packGrid(){packQ=0;for(const c of document.querySelectorAll('#grid > .card')){
+  if(c.classList.contains('hide')){c.style.gridRowEnd='';continue}
+  const span='span '+Math.ceil((c.offsetHeight+16)/4);if(c.style.gridRowEnd!==span)c.style.gridRowEnd=span}}
+function queuePack(){if(!packQ)packQ=requestAnimationFrame(packGrid)}
+if('ResizeObserver' in window){const ro=new ResizeObserver(queuePack);document.querySelectorAll('#grid > .card').forEach(c=>ro.observe(c))}
+else setInterval(packGrid,500);
+applyLayout();togglePresent(!!store('robot-present'));packGrid();
 {const qp=new URLSearchParams(location.search);              // ?present=1 (a demo screen), ?edit=1
   if(qp.has('present'))togglePresent(qp.get('present')!=='0');if(qp.get('edit')==='1')toggleEdit();
   if(['map','conf'].includes(qp.get('map')))setMapMode(qp.get('map'))}
@@ -5019,6 +5306,17 @@ def make_handler(robot, camera):
                     return self._send(200, s)
                 if path == "/api/songs":
                     return self._send(200, {"songs": robot.dance.songs() if robot.dance else []})
+                if path == "/api/tts":                  # natural speech for the dashboard (edge-tts), MP3
+                    from urllib.parse import parse_qs, urlsplit
+                    q = parse_qs(urlsplit(self.path).query)
+                    vo = robot.voice
+                    if vo is None:
+                        return self._send(503, {"error": "voices are off"})
+                    try:
+                        mp3 = vo.tts((q.get("text") or [""])[0], (q.get("voice") or [None])[0])
+                    except RuntimeError as exc:
+                        return self._send(503, {"error": str(exc)})
+                    return self._send(200, mp3, "audio/mpeg")
                 if path.startswith("/songs/"):          # a music file from songs/, for the dance
                     from urllib.parse import unquote
                     name = unquote(path[len("/songs/"):])
@@ -5133,11 +5431,147 @@ def make_handler(robot, camera):
     return Handler
 
 
+def port_in_use(port):
+    """True if something is listening on this TCP port: a connection to it is accepted, or binding it fails (like
+    the dashboard's own bind). The connect test is needed on Windows, where a second bind to a port opened with
+    SO_REUSEADDR (as http.server does) silently succeeds."""
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as c:
+        c.settimeout(0.5)
+        if c.connect_ex(("127.0.0.1", port)) == 0:
+            return True
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        if sys.platform != "win32":
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)   # as http.server does: TIME_WAIT is fine
+        try:
+            s.bind(("0.0.0.0", port))
+            return False
+        except OSError:
+            return True
+
+
+def port_owners(port):
+    """PIDs listening on a TCP port (not this process). Linux: /proc/net/tcp(6) inode -> /proc/<pid>/fd, which sees
+    this user's processes without root (`fuser` as a fallback). Windows: `netstat -ano`."""
+    import subprocess
+    pids = set()
+    if sys.platform == "win32":
+        try:
+            out = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True, timeout=10).stdout
+        except Exception:
+            out = ""
+        for line in out.splitlines():
+            parts = line.split()
+            if len(parts) >= 5 and parts[3].upper() == "LISTENING" and parts[1].rsplit(":", 1)[-1] == str(port):
+                pids.add(int(parts[4]))
+    else:
+        inodes = set()
+        for table in ("/proc/net/tcp", "/proc/net/tcp6"):
+            try:
+                with open(table, encoding="ascii") as f:
+                    for line in f.readlines()[1:]:
+                        p = line.split()
+                        if int(p[1].rsplit(":", 1)[1], 16) == port and p[3] == "0A":    # 0A = LISTEN
+                            inodes.add(p[9])
+            except (OSError, IndexError, ValueError):
+                pass
+        if inodes:
+            for pid in filter(str.isdigit, os.listdir("/proc")):
+                try:
+                    for fd in os.listdir(f"/proc/{pid}/fd"):
+                        link = os.readlink(f"/proc/{pid}/fd/{fd}")
+                        if link.startswith("socket:[") and link[8:-1] in inodes:
+                            pids.add(int(pid))
+                            break
+                except OSError:
+                    continue
+        if not pids:
+            try:
+                out = subprocess.run(["fuser", f"{port}/tcp"], capture_output=True, text=True, timeout=10).stdout
+                pids.update(int(x) for x in out.split() if x.isdigit())
+            except Exception:
+                pass
+    pids.discard(os.getpid())
+    return sorted(pids)
+
+
+def process_name(pid):
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as f:
+            return f.read().replace(b"\0", b" ").decode(errors="replace").strip()[:120] or f"pid {pid}"
+    except OSError:
+        return f"pid {pid}"
+
+
+def kill_pid(pid, wait_s=8.0):
+    """End one process. Linux: Ctrl+C first (SIGINT: an old copy of this program then stops its motors and closes
+    the GPIO itself), then SIGTERM, then SIGKILL. Windows: taskkill /F. True if it is gone."""
+    import signal
+    import subprocess
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, timeout=10)
+        return True
+
+    def alive():
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
+        try:                                         # a zombie (dead, not yet reaped) counts as gone
+            with open(f"/proc/{pid}/stat") as f:
+                return f.read().rsplit(")", 1)[1].split()[0] != "Z"
+        except OSError:
+            return True
+
+    for sig, wait in ((signal.SIGINT, wait_s), (signal.SIGTERM, 3.0), (signal.SIGKILL, 2.0)):
+        try:
+            os.kill(pid, sig)
+        except ProcessLookupError:
+            return True
+        except PermissionError:
+            log(f"[ports] not allowed to stop pid {pid} (another user's process): sudo kill {pid}")
+            return False
+        t_end = time.monotonic() + wait
+        while time.monotonic() < t_end:
+            if not alive():
+                return True
+            time.sleep(0.1)
+    return not alive()
+
+
+def free_ports(ports):
+    """Called at start: whatever is listening on the dashboard ports (usually an earlier copy of this program that
+    never exited) is stopped, so this copy can use them - and the GPIO pins that copy was holding."""
+    for port in ports:
+        if not port_in_use(port):
+            continue
+        pids = port_owners(port)
+        if not pids:
+            log(f"[ports] port {port} is in use, but the program holding it could not be found "
+                f"(another user's? try: sudo fuser -k {port}/tcp)")
+            continue
+        for pid in pids:
+            name = process_name(pid)
+            log(f"[ports] port {port} is held by {name} (pid {pid}) - stopping it")
+            log(f"[ports] pid {pid} {'stopped' if kill_pid(pid) else 'could NOT be stopped'}")
+        t_end = time.monotonic() + 3.0
+        while port_in_use(port) and time.monotonic() < t_end:
+            time.sleep(0.2)
+
+
 def start_dashboard(robot, camera, host, port):
     try:
         server = ThreadingHTTPServer((host, port), make_handler(robot, camera))
     except OSError as exc:
-        log(f"[dashboard] could not start on port {port}: {exc} - CLI only (try --port 8081)")
+        log(f"[dashboard] could not start on port {port}: {exc} - CLI only")
+        if getattr(exc, "errno", None) in (98, 48, 10048):          # address in use (Linux, macOS, Windows)
+            log(f"[dashboard] port {port} is held by another program - usually an earlier copy of this robot "
+                f"program still running. Stop it, then start again:\n"
+                + ("    netstat -ano | findstr :%d   then   taskkill /PID <pid> /F" % port if sys.platform == "win32"
+                   else f"    pkill -f {Path(sys.argv[0]).name}      (or: sudo fuser -k {port}/tcp)")
+                + f"\n  or use another port: --port {port + 1}")
         return None
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, daemon=True, name="dashboard").start()
@@ -5994,10 +6428,173 @@ class Reminders:
 # object map, gyro turns and encoder-measured drives, and every leg goes through Robot.execute, so all safety
 # rules apply. Anything in the way ends it with the reason; any command from a person cancels it.
 
+# =====================================================================
+# Path planning (27 Nov 2026): A* on the sonar map, any-angle smoothing, replanned after every leg
+# =====================================================================
+
+def plan_costs(grid, edges, keep_out, start, free_goal=None):
+    """Per-cell (blocked, extra cost) from the occupancy grid. Obstacles ('#', grid > 2) are grown by PLAN_ROBOT_R,
+    desk-edge marks by PLAN_EDGE_R, remembered objects (keep_out: [(x, y, radius)]) by their radius + PLAN_ROBOT_R;
+    near them a cell costs up to PLAN_SOFT_COST extra, and an unexplored cell PLAN_UNKNOWN_COST extra.
+    The robot's own spot is never blocked (it has to be able to leave it). free_goal (x, y, r): not blocked either
+    (the target itself is an obstacle on the map)."""
+    n = len(grid)
+    dist = [[1e9] * n for _ in range(n)]          # distance (m) to the nearest obstacle, edge or object
+    rr = int(PLAN_SOFT_R / CELL_M) + 1
+    offsets = [(di, dj, math.hypot(di, dj) * CELL_M) for dj in range(-rr, rr + 1) for di in range(-rr, rr + 1)
+               if math.hypot(di, dj) * CELL_M <= PLAN_SOFT_R + CELL_M]
+    sources = [(i, j, 0.0) for j in range(n) for i in range(n) if grid[j][i] > 2]
+    sources += [(i, j, PLAN_ROBOT_R - PLAN_EDGE_R) for i, j in edges]        # edges count as "closer"
+    for ox, oy, orad in keep_out:
+        ci, cj = ObstacleMap.cell(ox, oy)
+        sources.append((ci, cj, -orad))
+    for si, sj, bias in sources:
+        for di, dj, d in offsets:
+            i, j = si + di, sj + dj
+            if 0 <= i < n and 0 <= j < n and d + bias < dist[j][i]:
+                dist[j][i] = d + bias
+    blocked = [[dist[j][i] < PLAN_ROBOT_R for i in range(n)] for j in range(n)]
+    cost = [[0.0] * n for _ in range(n)]
+    for j in range(n):
+        for i in range(n):
+            d = dist[j][i]
+            extra = PLAN_UNKNOWN_COST if -1 <= grid[j][i] <= 2 else 0.0
+            if d < PLAN_SOFT_R:
+                extra += PLAN_SOFT_COST * (PLAN_SOFT_R - max(d, PLAN_ROBOT_R)) / (PLAN_SOFT_R - PLAN_ROBOT_R)
+            cost[j][i] = extra
+    for (x, y, r) in [(start[0], start[1], 0.07)] + ([free_goal] if free_goal else []):
+        ci, cj = ObstacleMap.cell(x, y)
+        k = int(r / CELL_M) + 1
+        for j in range(cj - k, cj + k + 1):
+            for i in range(ci - k, ci + k + 1):
+                if 0 <= i < n and 0 <= j < n and math.hypot(i - ci, j - cj) * CELL_M <= r:
+                    blocked[j][i] = False
+    return blocked, cost
+
+
+def _cell_xy(i, j):
+    return (i - MAP_N / 2 + 0.5) * CELL_M, (j - MAP_N / 2 + 0.5) * CELL_M
+
+
+def _line_cost(blocked, cost, a, b):
+    """Cost (cell units) of the straight segment between cell centres a and b, sampled every 1/4 cell, the same
+    measure A* uses (length x (1 + extra)); None if it crosses a blocked cell."""
+    (i0, j0), (i1, j1) = a, b
+    length = math.hypot(i1 - i0, j1 - j0)
+    steps = max(1, int(length * 4))
+    total = 0.0
+    for k in range(1, steps + 1):
+        i = int(round(i0 + (i1 - i0) * k / steps))
+        j = int(round(j0 + (j1 - j0) * k / steps))
+        if blocked[j][i]:
+            return None
+        total += length / steps * (1.0 + cost[j][i])
+    return total
+
+
+def plan_path(grid, edges, start, goal, reach, keep_out=(), prefer=None):
+    """Cheapest path from start (x, y) to any point within `reach` m of goal (x, y): A* over the 8-connected map
+    cells. Step cost = length x (1 + the cell's extra cost); heuristic = straight-line distance left to the reach
+    circle, which never over-estimates, so A* returns the optimal path on this grid. Diagonal steps may not cut a
+    blocked corner. The cell path is then smoothed by line of sight (any-angle: fewer, longer straight legs).
+    Returns [(x, y) waypoints, the robot excluded, the last one within `reach` of the goal], [] when the robot is
+    already within reach, or None when no path exists.
+    prefer: the previous plan's remaining waypoints. It is kept while every leg is still free, it still ends in
+    reach, and it costs at most PLAN_KEEP x the new best: the sonar map changes a little every update, and
+    switching sides of an obstacle on every small change wastes turns."""
+    import heapq
+    n = len(grid)
+    gx, gy = goal
+    if math.hypot(gx - start[0], gy - start[1]) <= reach:
+        return []
+    blocked, cost = plan_costs(grid, edges, keep_out, start, (gx, gy, min(reach * 0.6, 0.05)))
+    s = ObstacleMap.cell(*start)
+    if not (0 <= s[0] < n and 0 <= s[1] < n):
+        return None
+    gi, gj = (gx / CELL_M + n / 2 - 0.5), (gy / CELL_M + n / 2 - 0.5)   # goal in (fractional) cell units
+    rc = reach / CELL_M
+
+    def h(c):
+        return max(0.0, math.hypot(c[0] - gi, c[1] - gj) - rc)
+
+    best = {s: 0.0}
+    came = {}
+    heap = [(h(s), 0.0, s)]
+    end = None
+    moves = [(1, 0, 1.0), (-1, 0, 1.0), (0, 1, 1.0), (0, -1, 1.0),
+             (1, 1, math.sqrt(2)), (1, -1, math.sqrt(2)), (-1, 1, math.sqrt(2)), (-1, -1, math.sqrt(2))]
+    while heap:
+        f, g, c = heapq.heappop(heap)
+        if g > best.get(c, 1e18):
+            continue
+        if h(c) <= 0.0:
+            end = c
+            break
+        ci, cj = c
+        for di, dj, L in moves:
+            i, j = ci + di, cj + dj
+            if not (0 <= i < n and 0 <= j < n) or blocked[j][i]:
+                continue
+            if di and dj and (blocked[cj][i] or blocked[j][ci]):    # no squeezing past a corner
+                continue
+            ng = g + L * (1.0 + cost[j][i])
+            if ng < best.get((i, j), 1e18):
+                best[(i, j)] = ng
+                came[(i, j)] = c
+                heapq.heappush(heap, (ng + h((i, j)), ng, (i, j)))
+    if end is None:
+        return None
+    cells = [end]
+    while cells[-1] in came:
+        cells.append(came[cells[-1]])
+    cells.reverse()
+    # any-angle smoothing (line of sight): from each kept point jump to the farthest cell of the path still in
+    # straight view, if that straight leg costs no more than the cells it replaces (so it never cuts closer past an
+    # obstacle than the optimal path did). Fewer waypoints = fewer stops and turns.
+    acc = [0.0]
+    for q in range(len(cells) - 1):
+        (i0, j0), (i1, j1) = cells[q], cells[q + 1]
+        acc.append(acc[-1] + math.hypot(i1 - i0, j1 - j0) * (1.0 + cost[j1][i1]))
+    keep, k = [cells[0]], 0
+    while k < len(cells) - 1:
+        nxt = k + 1
+        for m in range(len(cells) - 1, k + 1, -1):
+            c = _line_cost(blocked, cost, cells[k], cells[m])
+            if c is not None and c <= (acc[m] - acc[k]) * 1.02 + 0.05:
+                nxt = m
+                break
+        keep.append(cells[nxt])
+        k = nxt
+    # the last waypoint is A*'s own end cell: free, in reach, and on the side of the target the path arrives from
+    # (moving it onto the straight start-goal line could put it inside an obstacle's keep-out zone)
+    pts = [_cell_xy(i, j) for i, j in keep[1:]]
+    if prefer:
+        old_cost = _route_cost(blocked, cost, start, prefer)
+        new_cost = _route_cost(blocked, cost, start, pts)
+        px, py = prefer[-1]
+        if (old_cost is not None and new_cost is not None and old_cost <= new_cost * PLAN_KEEP
+                and math.hypot(px - gx, py - gy) <= reach + CELL_M):
+            return list(prefer)
+    return pts
+
+
+def _route_cost(blocked, cost, start, pts):
+    """Cost of driving start -> pts[0] -> pts[1] ... in straight legs (None if a leg crosses a blocked cell)."""
+    total, a = 0.0, ObstacleMap.cell(*start)
+    for x, y in pts:
+        b = ObstacleMap.cell(x, y)
+        c = _line_cost(blocked, cost, a, b)
+        if c is None:
+            return None
+        total, a = total + c, b
+    return total
+
+
 class Navigator:
     def __init__(self, robot):
         self.robot = robot
-        self.state = {"active": False, "target": None, "step": "", "result": "", "x": None, "y": None}
+        self.state = {"active": False, "target": None, "step": "", "result": "", "x": None, "y": None,
+                      "path": [], "plan_ms": None}
         self._run_id = 0
 
     def info(self):
@@ -6022,12 +6619,61 @@ class Navigator:
         if face_only and target == "home":
             return "Use: find <thing> (e.g. 'find the cup')"
         self._run_id += 1
-        self.state.update(active=True, target=target, step="starting", result="", x=None, y=None)
+        self.state.update(active=True, target=target, step="starting", result="", x=None, y=None, path=[])
         threading.Thread(target=self._run, args=(target, self._run_id, r.user_cmds, face_only), daemon=True,
                          name="navigator").start()
         if face_only:
             return f"Looking for the {target} ('stop' cancels)"
         return f"Going to {'where I started' if target == 'home' else 'the ' + target} ('stop' cancels)"
+
+    def scan(self):
+        """'map scan': one full turn on the spot in MAP_SCAN_DEG steps, standing still MAP_SCAN_HOLD_S after each,
+        so the sonars and the camera see all around and fill the map. Its own thread; 'stop' cancels."""
+        r = self.robot
+        if r.lift["lifted"]:
+            return "Not moving: robot is lifted - put it down on the desk"
+        if r.cal:
+            return "Not moving: encoder calibration in progress"
+        self._run_id += 1
+        self.state.update(active=True, target="scan", step="starting", result="", x=None, y=None)
+        threading.Thread(target=self._scan_run, args=(self._run_id, r.user_cmds), daemon=True,
+                         name="map-scan").start()
+        return f"Scanning all around: one full turn in {MAP_SCAN_DEG} deg steps ('stop' cancels)"
+
+    def _scan_run(self, run_id, user_cmds):
+        r = self.robot
+        steps = max(1, round(360 / MAP_SCAN_DEG))
+        result = "?"
+        try:
+            result = f"done: looked all around ({steps * MAP_SCAN_DEG} deg)"
+            th0 = r.pose[2]                  # each step aims at start + k * step, so short turns don't add up
+            for i in range(steps + 1):
+                self.state["step"] = f"looking ({i * MAP_SCAN_DEG} of {steps * MAP_SCAN_DEG} deg turned)"
+                t_end = time.monotonic() + MAP_SCAN_HOLD_S       # stand still: sonar echoes + camera frames
+                why = ""
+                while time.monotonic() < t_end and not why:
+                    why = self._cancelled(run_id, user_cmds)
+                    time.sleep(0.05)
+                if not why and i < steps:
+                    self.state["step"] = f"turning to {(i + 1) * MAP_SCAN_DEG} deg"
+                    want = th0 + math.radians((i + 1) * MAP_SCAN_DEG)
+                    delta = (math.degrees(want - r.pose[2]) + 180) % 360 - 180
+                    if delta < -MAP_SCAN_DEG / 2:      # wrapped past -180 on the last step: still turn left
+                        delta += 360
+                    if delta >= 3:
+                        why = self._do(f"turn {delta:.0f}", run_id, user_cmds)
+                if why:
+                    result = f"stopped after {i * MAP_SCAN_DEG} deg: {why}"
+                    break
+        except Exception as exc:
+            result = f"failed: {type(exc).__name__}: {exc}"
+            log(f"[scan] {result}")
+        finally:
+            if run_id == self._run_id:
+                self.state.update(active=False, step="", result=result)
+                r.event(f"Map scan: {result}")
+                if r.oled is not None:
+                    r.oled.mood("happy" if result.startswith("done") else "sad", 3.0)
 
     # ----- helpers (all return a reason string to give up, or '' to carry on) -----
     def _cancelled(self, run_id, user_cmds):
@@ -6066,6 +6712,22 @@ class Navigator:
                 return None
             time.sleep(0.05)
         return self.robot.objects.find(label, self.robot.pose)
+
+    def _plan(self, target, start, goal, reach):
+        """A* path on a snapshot of the sonar map, other remembered objects kept out of. None = no path."""
+        r = self.robot
+        with r.map.lock:
+            grid = [row[:] for row in r.map.grid]
+            edges = list(r.map.edges)
+        keep_out = [(o["x"], o["y"], o["radius"]) for o in r.objects.describe(r.pose)
+                    if target == "home" or not (target in o["label"] or o["label"] in target)]
+        prev = [tuple(p) for p in self.state.get("path") or []]
+        while prev and math.hypot(prev[0][0] - start[0], prev[0][1] - start[1]) < 0.04:
+            prev.pop(0)                                    # waypoints already reached
+        t0 = time.perf_counter()
+        path = plan_path(grid, edges, start, goal, reach, keep_out, prefer=prev or None)
+        self.state["plan_ms"] = round((time.perf_counter() - t0) * 1000)
+        return path
 
     def _target(self, target):
         """(x, y, radius, label) of the goal now, or None."""
@@ -6109,7 +6771,8 @@ class Navigator:
                 return f"couldn't find a {target} after looking all around"
             if goal is None:
                 return f"lost sight of the {target}"
-        for leg in range(NAV_MAX_LEGS):                        # 2. face it, drive a short leg, look again
+        blocked_n = 0
+        for leg in range(NAV_MAX_LEGS):                        # 2. plan a path, drive its first leg, look, replan
             why = self._cancelled(run_id, user_cmds)
             if why:
                 return why
@@ -6119,7 +6782,8 @@ class Navigator:
             dist = math.hypot(gx - x, gy - y)
             bearing = (math.degrees(math.atan2(gy - y, gx - x) - th) + 180) % 360 - 180
             # stop with the object's near side NAV_STANDOFF_M in front of the front sonar
-            to_go = dist - (rad + SONAR_MOUNT["front"][1] + NAV_STANDOFF_M if target != "home" else 0.0)
+            reach = rad + SONAR_MOUNT["front"][1] + NAV_STANDOFF_M if target != "home" else 0.0
+            to_go = dist - reach
             if face_only:
                 if abs(bearing) > 3:
                     st["step"] = f"turning {bearing:+.0f} deg to face the {label}"
@@ -6130,25 +6794,59 @@ class Navigator:
             if to_go <= NAV_ARRIVE_M:
                 if target == "home":
                     return f"arrived back where I started ({dist * 100:.0f} cm off)"
+                if abs(bearing) > NAV_FACE_DEG:                # in reach: just face it
+                    st["step"] = f"turning {bearing:+.0f} deg to face the {label}"
+                    why = self._do(f"turn {bearing:.0f}", run_id, user_cmds)
+                    if why:
+                        return f"stopped while turning: {why}"
+                    continue
                 return f"arrived: {label} {max(0.0, dist - rad - SONAR_MOUNT['front'][1]) * 100:.0f} cm in front of me"
-            if abs(bearing) > NAV_FACE_DEG:
-                st["step"] = f"turning {bearing:+.0f} deg to face the {label}"
-                why = self._do(f"turn {bearing:.0f}", run_id, user_cmds)
+            st["step"] = "planning a path"
+            path = self._plan(target, (x, y), (gx, gy), max(reach, NAV_ARRIVE_M))
+            if path is None:
+                return (f"no free path to the {label}: obstacles or desk edges are in the way all round "
+                        f"('map scan' to refresh the map, or 'map reset')")
+            st["path"] = [[round(px, 3), round(py, 3)] for px, py in path]
+            if not path:                                       # in reach within a cell: face it next round
+                path = [(x + (gx - x) * to_go / dist, y + (gy - y) * to_go / dist)]
+            wx, wy = path[0]
+            last = len(path) == 1
+            wdist = math.hypot(wx - x, wy - y)
+            wbear = (math.degrees(math.atan2(wy - y, wx - x) - th) + 180) % 360 - 180
+            where = f"towards the {label}" if last else f"to waypoint 1 of {len(path)} (round an obstacle)"
+            if abs(wbear) > NAV_FACE_DEG:
+                st["step"] = f"turning {wbear:+.0f} deg {where}"
+                why = self._do(f"turn {wbear:.0f}", run_id, user_cmds)
+                if why and "obstacle" in why and blocked_n + 1 < PLAN_MAX_BLOCKED:
+                    blocked_n += 1                             # too close to turn: back off a little, replan
+                    st["step"] = f"too close to turn ({why}) - backing off {PLAN_BACKOFF_M * 100:.0f} cm"
+                    self._do(f"back {PLAN_BACKOFF_M * 100:.0f}cm", run_id, user_cmds)
+                    continue
                 if why:
                     return f"stopped while turning: {why}"
-                if target != "home":
+                if target != "home" and last:
                     self._look(target, run_id, user_cmds)      # a straight-on view places it best
                 goal = self._target(target) or goal
                 continue
-            step = min(NAV_LEG_M, to_go)
-            st["step"] = f"driving {step * 100:.0f} cm towards the {label} ({to_go * 100:.0f} cm to go)"
+            step = min(NAV_LEG_M, wdist)
+            st["step"] = f"driving {step * 100:.0f} cm {where} ({to_go * 100:.0f} cm to go)"
             why = self._do(f"forward {max(1, round(step * 100))}cm", run_id, user_cmds)
             if why:
                 front = r.readings["sonar"].get("front")
+                x, y, th = r.pose
+                dist = math.hypot(gx - x, gy - y)
+                bearing = (math.degrees(math.atan2(gy - y, gx - x) - th) + 180) % 360 - 180
+                expect = dist - rad - SONAR_MOUNT["front"][1]          # where the target's near side should be
                 if ("front obstacle" in why and target != "home" and abs(bearing) < 12 and front is not None
-                        and front <= dist - rad - SONAR_MOUNT["front"][1] + 0.08):
+                        and abs(front - expect) <= 0.10):              # the sonar sees the target itself
                     return f"arrived: {label} {front * 100:.0f} cm in front of me (the sonar stop)"
-                return f"stopped: {why} - something is in the way (I don't plan routes around things)"
+                blocked_n += 1
+                if blocked_n >= PLAN_MAX_BLOCKED or "obstacle" not in why:
+                    return f"stopped: {why}"
+                st["step"] = f"something is in the way ({why}) - planning round it"
+                time.sleep(0.5)                                # let the sonars put it on the map
+                continue
+            blocked_n = 0
             if target != "home":
                 self._look(target, run_id, user_cmds)
                 fresh = self._target(target)
@@ -6193,7 +6891,9 @@ def load_secrets(files=None):
 
 
 class AiError(Exception):
-    """A brain failed; the message says why in plain words (shown on the dashboard, never contains a key)."""
+    """A brain failed; the message says why in plain words (shown on the dashboard, never contains a key).
+    `code` is the HTTP status when the service answered with an error (None for network problems)."""
+    code = None
 
 
 def _http_json(url, body, headers, timeout=AI_TIMEOUT_S, raw=None, ctype="application/json"):
@@ -6214,7 +6914,9 @@ def _http_json(url, body, headers, timeout=AI_TIMEOUT_S, raw=None, ctype="applic
             pass
         why = {401: "the API key was rejected", 403: "the key may not use this", 404: "wrong model name",
                429: "rate limited - wait a moment"}.get(exc.code, "the service had an error" if exc.code >= 500 else "")
-        raise AiError(f"HTTP {exc.code}{' (' + why + ')' if why else ''}: {detail}") from exc
+        err = AiError(f"HTTP {exc.code}{' (' + why + ')' if why else ''}: {detail}")
+        err.code = exc.code
+        raise err from exc
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         raise AiError(f"can't reach {url.split('/')[2]} ({getattr(exc, 'reason', exc)}) - no internet?") from exc
 
@@ -6237,6 +6939,7 @@ def parse_reply_json(text):
 
 AI_SYSTEM = """You are the voice and brain of a small two-wheeled robot that lives on a desk. You hear the user
 through speech-to-text (expect transcription mistakes; guess the intended words) or they type to you.
+The user always speaks English: read every message as English, and always answer in English.
 
 Your reply is shown on the robot's tiny 128x64 screen and spoken aloud by a laptop, so "speech" is 1-2 short,
 natural sentences (under 120 characters if you can). No emoji, markdown, lists or URLs.
@@ -6251,8 +6954,11 @@ or when it clearly fits (a little wiggle when the user is excited). Otherwise us
   "spin"                      one full turn on the spot
   "stop"                      stop now
   "photo"                     take a photo with the camera
-  "go to <thing>"             drive up to a thing the camera can recognise (e.g. "go to cup"); it looks around
-                              by itself if needed. Use a COCO object name: cup, bottle, book, cell phone ...
+  "go to <thing>"             drive up to a thing the camera can recognise (e.g. "go to cup"): it plans a path
+                              round obstacles on its map, and looks around by itself if it hasn't seen it yet.
+                              Use a COCO object name: cup, bottle, book, cell phone ...
+  "find <thing>"              look around and turn to face a thing, without driving
+  "map scan"                  turn once on the spot to map everything around (when asked to look around / map)
   "go home"                   drive back to where the robot started
   "remind me <when> to <what>"  set a reminder, e.g. "remind me in 20 minutes to drink water", "remind me at 5pm
                               to call mom" (in, at, tomorrow, on friday, this evening ...)
@@ -6262,6 +6968,8 @@ or when it clearly fits (a little wiggle when the user is excited). Otherwise us
   "face me"                   turn to face the user once; "face me on" keeps facing them, "face me off" stops
   "rps"                       start a game of rock paper scissors (first to two; the user shows a hand gesture)
   "dance"                     play a random song and dance to it (~30 s); "dance <song>" a given one; "dance stop"
+  "voice <name>"              change how you sound: normal, enthusiastic-woman, enthusiastic-man, calm-deep-man,
+                              chipmunk (when the user asks for another voice)
 Directions are from the robot's point of view; the user usually sits in front of it, facing it. The robot's
 own safety rules stop it at desk edges and obstacles by themselves, so you never need to check for them, but
 if the context says it is blocked or lifted, say so instead of pretending to move.
@@ -6286,15 +6994,108 @@ AI_SCHEMA = {
 }
 
 
+# ----- several Groq keys (26 Nov 2026): GROQ_API_KEY, GROQ_API_KEY_2, GROQ_API_KEY_3 in secrets.env -----
+GROQ_KEY_VARS = ("GROQ_API_KEY", "GROQ_API_KEY_2", "GROQ_API_KEY_3")
+GROQ_KEY_SWITCH = {401: 600.0, 403: 600.0, 429: 60.0}   # HTTP status -> rest that key this many seconds, try the next
+
+
+class GroqKeys:
+    """Every Groq request goes through call(): it uses the key that worked last, and when Groq rejects it (401/403)
+    or rate-limits it (429) it rests that key and tries the next one at once. Other errors (no internet, a bad
+    model name, Groq itself down) would fail the same way with any key, so they don't switch. Keys are only ever
+    named by their variable ("key 2"); no part of a key is logged or sent to the dashboard."""
+
+    def __init__(self, names=GROQ_KEY_VARS):
+        self.names = names
+        self.current = names[0]
+        self.rest_until = {}                 # var -> monotonic time it may be used again
+        self.errors = {}                     # var -> last error (plain words, no key)
+        self.switches = 0
+        self.lock = threading.Lock()
+
+    @staticmethod
+    def label(var):
+        return "key " + (var.rsplit("_", 1)[1] if var[-1].isdigit() else "1")
+
+    def keys(self):
+        """[(var, key)] that are set, duplicates removed, in order."""
+        out, seen = [], set()
+        for var in self.names:
+            k = os.environ.get(var, "").strip()
+            if k and k not in seen:
+                seen.add(k)
+                out.append((var, k))
+        return out
+
+    def first(self):
+        ks = self.keys()
+        return ks[0][1] if ks else ""
+
+    def call(self, url, body=None, raw=None, ctype="application/json"):
+        ks = self.keys()
+        if not ks:
+            raise AiError("no GROQ_API_KEY in secrets.env")
+        now = time.monotonic()
+        with self.lock:
+            names = [v for v, _ in ks]
+            start = names.index(self.current) if self.current in names else 0
+            order = ks[start:] + ks[:start]
+            ready = [vk for vk in order if self.rest_until.get(vk[0], 0) <= now]
+            order = ready + [vk for vk in order if vk not in ready]   # resting keys only as a last resort
+        last = None
+        for i, (var, key) in enumerate(order):
+            try:
+                out = _http_json(url, body, {"Authorization": f"Bearer {key}"}, raw=raw, ctype=ctype)
+            except AiError as exc:
+                if exc.code not in GROQ_KEY_SWITCH:
+                    raise
+                last = exc
+                with self.lock:
+                    self.rest_until[var] = time.monotonic() + GROQ_KEY_SWITCH[exc.code]
+                    self.errors[var] = str(exc)[:160]
+                if i + 1 < len(order):
+                    self.switches += 1
+                    log(f"[ai] Groq {self.label(var)} failed (HTTP {exc.code}) - trying {self.label(order[i + 1][0])}")
+                continue
+            with self.lock:
+                if self.current != var:
+                    log(f"[ai] now using Groq {self.label(var)}")
+                self.current = var
+                self.errors.pop(var, None)
+                self.rest_until.pop(var, None)
+            return out
+        n = len(order)
+        raise AiError(f"{'all ' + str(n) + ' Groq keys' if n > 1 else 'the Groq key'} failed - last: {last}")
+
+    def info(self):
+        ks = self.keys()
+        now = time.monotonic()
+        with self.lock:
+            return {"count": len(ks), "in_use": self.label(self.current) if ks else None, "switches": self.switches,
+                    "keys": [{"name": self.label(v), "error": self.errors.get(v, ""),
+                              "resting_s": max(0, round(self.rest_until.get(v, 0) - now))} for v, _ in ks]}
+
+    def line(self):
+        i = self.info()
+        if not i["count"]:
+            return "no key"
+        bad = [f"{k['name']} resting {k['resting_s']} s" for k in i["keys"] if k["resting_s"]]
+        return f"{i['count']} key{'s' if i['count'] > 1 else ''}, using {i['in_use']}" + (f" ({', '.join(bad)})" if bad else "")
+
+
+GROQ_KEYS = GroqKeys()
+
+
 class GroqBrain:
-    """Groq's OpenAI-compatible chat API, JSON mode. Model AI_GROQ_MODEL (gpt-oss: reasoning_effort low)."""
+    """Groq's OpenAI-compatible chat API, JSON mode. Model AI_GROQ_MODEL (gpt-oss: reasoning_effort low).
+    Up to three keys, switched automatically (GroqKeys)."""
     name = "groq"
 
     def __init__(self, model=AI_GROQ_MODEL):
         self.model = model
 
     def key(self):
-        return os.environ.get("GROQ_API_KEY", "")
+        return GROQ_KEYS.first()
 
     def think(self, system, history, user):
         messages = [{"role": "system", "content": system}]
@@ -6305,7 +7106,7 @@ class GroqBrain:
                 "response_format": {"type": "json_object"}}
         if self.model.startswith("openai/gpt-oss"):
             body["reasoning_effort"] = "low"
-        out = _http_json(f"{GROQ_URL}/chat/completions", body, {"Authorization": f"Bearer {self.key()}"})
+        out = GROQ_KEYS.call(f"{GROQ_URL}/chat/completions", body)
         try:
             text = out["choices"][0]["message"].get("content") or ""
         except (KeyError, IndexError, TypeError) as exc:
@@ -6355,7 +7156,14 @@ def check_ai_command(cmd):
         if not re.fullmatch(r"[a-z ]{2,30}", thing):
             raise ValueError(f"not something to go to: {thing!r}")
         return "go home" if thing in ("home", "back home") else f"go to {thing}"
-    if not parts or parts[0] not in AI_COMMANDS:
+    if parts[:1] == ["find"] and len(parts) > 1:
+        thing = " ".join(w for w in parts[1:] if w not in ("the", "my", "a", "an"))
+        if not re.fullmatch(r"[a-z ]{2,30}", thing):
+            raise ValueError(f"not something to find: {thing!r}")
+        return f"find {thing}"
+    if parts[:1] == ["scan"] or parts[:2] == ["map", "scan"]:
+        return "map scan"
+    if not parts or parts[0] not in AI_COMMANDS or parts[0] in ("find", "map"):
         raise ValueError(f"not an allowed command: {str(cmd)[:40]!r}")
     if parts[0] in ("remind", "todo", "done"):
         rest = " ".join(str(cmd).strip().split()[1:])[:150]
@@ -6411,6 +7219,10 @@ OFFLINE_RULES = [       # anchored at the start: only commands match, never ques
     (r"^(?:keep\s+(?:looking\s+at|facing|watching)|follow)\s+me\b", lambda m: ("I'll keep my eyes on you.", "happy", ["face me on"])),
     (r"^stop\s+(?:looking\s+at|facing|watching|following)\s+me\b", lambda m: ("Okay.", "normal", ["face me off"])),
     (r"^(?:go|come)\s+(?:back\s+)?home\b|^come\s+back\b", lambda m: ("Heading home.", "happy", ["go home"])),
+    (r"^(?:look|scan|map)\s+(?:all\s+)?(?:around|about|the\s+(?:room|desk|area))\b|^(?:scan|map)\s+(?:your\s+|the\s+)?surroundings\b|^scan$",
+     lambda m: ("Having a good look around.", "focused", ["map scan"])),
+    (r"^(?:find|look\s+for|search\s+for)\s+(?:the\s+|my\s+|a\s+)?([a-z]{2,15}(?: [a-z]{2,15})?)\s*$",
+     lambda m: (f"Looking for the {m.group(1)}.", "focused", [f"find {m.group(1)}"])),
     (r"^(?:go|drive|move)\s+(?:over\s+)?to\s+(?:the\s+|my\s+|a\s+)?([a-z]{2,15}(?: [a-z]{2,15})?)\s*$",
      lambda m: (f"Off to the {m.group(1)}!", "happy", [f"go to {m.group(1)}"])),
     (rf"^(?:go|drive|move|roll)?\s*(forward|ahead|straight|back(?:ward)?s?)\b.*?{_NUM}\s*(cm|centimet\w*|mm|millimet\w*|m|met\w*)\b",
@@ -6552,7 +7364,8 @@ class Assistant:
     def info(self):
         brains = {b.name: {"model": b.model, "key": bool(b.key()), "error": self.errors.get(b.name, "")}
                   for b in self.brains}
-        return {"enabled": self.enabled, "brains": brains, "stt": "groq" if os.environ.get("GROQ_API_KEY") else None,
+        return {"enabled": self.enabled, "brains": brains, "stt": "groq" if GROQ_KEYS.keys() else None,
+                "groq_keys": GROQ_KEYS.info(),
                 "secrets": str(self.secrets_from) if self.secrets_from else None, "thinking": self.thinking,
                 "recent": self.recent[-AI_RECENT:], "last_id": self.n}
 
@@ -6563,6 +7376,8 @@ class Assistant:
         for b in self.brains:
             state = ("no key" if not b.key() else f"last error: {self.errors[b.name]}" if self.errors.get(b.name)
                      else "ready")
+            if b.name == "groq" and b.key():
+                state += f", {GROQ_KEYS.line()}"
             parts.append(f"{b.name} ({b.model}): {state}")
         where = f"keys from {self.secrets_from}" if self.secrets_from else \
             f"no secrets.env found (looked in {', '.join(str(p) for p in SECRETS_FILES)})"
@@ -6709,8 +7524,8 @@ class Assistant:
                 return
             deadline = time.monotonic() + MAX_DURATION + 2
             time.sleep(0.1)
-            if cmd.startswith("go to") or cmd == "go home":
-                deadline = time.monotonic() + 120          # a trip takes many moves
+            if cmd.startswith(("go to", "find")) or cmd in ("go home", "map scan"):
+                deadline = time.monotonic() + 180          # a trip takes many moves
             while (r.move is not None or r.nav.busy()) and time.monotonic() < deadline:
                 if plan != self._plan or r.user_cmds != user_cmds:
                     return
@@ -6718,25 +7533,25 @@ class Assistant:
             if r.blocked and i < len(commands) - 1:
                 r.event(f"Assistant plan stopped after '{cmd}': {r.blocked}")
                 return
-            time.sleep(0.25)                   # let it coast to a stop before the next move
+            time.sleep(0.12)                   # let it coast to a stop before the next move
 
     # ----- speech to text (the dashboard's microphone) -----
     def transcribe(self, audio, ctype):
         """Groq Whisper on the browser's recording (webm/ogg/mp4/wav). Returns the text; raises AiError."""
-        key = os.environ.get("GROQ_API_KEY", "")
-        if not key:
+        if not GROQ_KEYS.keys():
             raise AiError("no GROQ_API_KEY in secrets.env, so the robot can't transcribe audio")
         ext = {"audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "mp4", "audio/mpeg": "mp3",
                "audio/wav": "wav", "audio/x-wav": "wav"}.get(ctype.split(";")[0].strip(), "webm")
         boundary = f"----deskbot{random.getrandbits(64):x}"
         parts = []
-        for name, value in (("model", AI_STT_MODEL), ("response_format", "json"), ("temperature", "0")):
+        for name, value in (("model", AI_STT_MODEL), ("response_format", "json"), ("temperature", "0"),
+                            ("language", "en"), ("prompt", AI_STT_PROMPT)):
             parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode())
         parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="speech.{ext}"\r\n'
                      f"Content-Type: {ctype.split(';')[0]}\r\n\r\n".encode() + audio + b"\r\n")
         parts.append(f"--{boundary}--\r\n".encode())
-        out = _http_json(f"{GROQ_URL}/audio/transcriptions", None, {"Authorization": f"Bearer {key}"},
-                         raw=b"".join(parts), ctype=f"multipart/form-data; boundary={boundary}")
+        out = GROQ_KEYS.call(f"{GROQ_URL}/audio/transcriptions", raw=b"".join(parts),
+                             ctype=f"multipart/form-data; boundary={boundary}")
         text = " ".join(str(out.get("text") or "").split())
         # Whisper invents these on silence or noise
         if len(text) < 2 or text.lower().strip(" .!") in ("thank you", "thanks for watching", "you", "bye"):
@@ -6807,6 +7622,37 @@ def start_https(robot, camera, host, port):
     log(f"[https] https://{local_ip()}:{port}  (for the microphone; the first visit shows a certificate warning: "
         f"Advanced -> Proceed)")
     return server
+
+
+def running_on_pi():
+    """True on a Raspberry Pi (its device-tree model names it)."""
+    try:
+        with open("/proc/device-tree/model", encoding="utf-8", errors="ignore") as f:
+            return "raspberry pi" in f.read().lower()
+    except OSError:
+        return False
+
+
+def dashboard_links(host, port, https_port):
+    """The dashboard addresses to open on the Raspberry Pi itself and on the laptop (printed at start and by the
+    'links' command). Whichever machine runs this program uses localhost; the other one uses its LAN address."""
+    import socket
+    ip, name = local_ip(), socket.gethostname()
+    here = [f"http://localhost:{port}"]
+    there = [f"http://{ip}:{port}", f"http://{name}.local:{port}"]
+    if https_port:
+        here.append(f"https://localhost:{https_port}   (microphone)")
+        there.append(f"https://{ip}:{https_port}   (microphone / gestures; first visit: Advanced -> Proceed)")
+    if host not in ("0.0.0.0", ""):          # bound to one address only: other devices may not reach it
+        there = [f"http://{host}:{port}   (started with --host {host}; use --host 0.0.0.0 for other devices)"]
+    pi, laptop = (here, there) if running_on_pi() else (there, here)
+    width = max(len(s) for s in pi + laptop) + 24
+    out = ["=" * width, "DASHBOARD LINKS"]
+    for label, links in (("On the Raspberry Pi:", pi), ("On the laptop:", laptop)):
+        out.append(f"  {label:<22}{links[0]}")
+        out += [f"  {'':<22}{s}" for s in links[1:]]
+    out.append("=" * width)
+    return "\n".join(out)
 
 
 # =====================================================================
@@ -6922,6 +7768,10 @@ def collect_notes(robot, camera):
     for b in (a.brains if a is not None else []):
         if a.errors.get(b.name):
             add(f"assistant ({b.name})", "warn", a.errors[b.name])
+    if a is not None and a.enabled:
+        for k in GROQ_KEYS.info()["keys"]:          # one key failing while another works: say which (never the key)
+            if k["error"] and k["resting_s"]:
+                add(f"Groq {k['name']}", "info", f"{k['error']} - using another key for {k['resting_s']} s")
     for n in HEALTH.items():
         add(n["feature"], n["level"], n["msg"] + (f" (x{n['count']})" if n["count"] > 1 else ""))
     return notes
@@ -7600,6 +8450,9 @@ def accounts_info(robot):
             st = api_state.get(aid, {})
             connected = st.get("ok") is not False
             status = ("ok" if st.get("ok") else "error: " + st.get("msg", "") if st.get("ok") is False else "ready")
+        elif aid == "groq":                     # up to three keys, switched automatically
+            connected = bool(GROQ_KEYS.keys())
+            status = GROQ_KEYS.line() if connected else "not set up"
         else:
             connected = bool(os.environ.get(how))
             status = "key set" if connected else "not set up"
@@ -7733,6 +8586,158 @@ def dance_plan(beats, rng=random):
         left -= total
         last = name
     return plan
+
+
+# ----- Voices (26 Nov 2026): how the dashboard speaks the robot's replies -----
+#
+# Natural voices come from Microsoft's neural text-to-speech through the edge-tts package (free, no key, needs the
+# internet; pip install edge-tts): the robot makes an MP3 and the dashboard plays it. Without edge-tts (or offline)
+# the dashboard uses the best voice its own browser has (Edge's "Natural" voices, Chrome's Google voices).
+#
+# Rev. 2 (26 Nov 2026): each character is a voice that already sounds like it (Microsoft's own tags in brackets),
+# NOT a pitch-shifted one: big pitch shifts made the first version sound wrong. Only a small rate change is added.
+# The chipmunk is a real chipmunk effect: a cheerful voice played back 1.5x faster WITH the pitch rising (like a
+# sped-up tape), done by the browser (audio.playbackRate, preservesPitch off).
+VOICE_FILE = _HERE / "voice.json"
+VOICE_PRESETS = {
+    "normal": dict(label="Normal", icon="🙂", edge="en-US-AvaNeural", rate="+0%", pitch="+0Hz", playback=1.0,
+                   # (Expressive, Caring, Friendly - conversation)
+                   gender="female", prefer=["Ava", "Aria", "Jenny", "Samantha", "Google US English"], bpitch=1.0, brate=1.0),
+    "enthusiastic-woman": dict(label="Enthusiastic woman", icon="🤩", edge="en-US-EmmaNeural", rate="+8%", pitch="+0Hz",
+                               playback=1.0,        # (Cheerful, Clear, Conversational)
+                               gender="female", prefer=["Emma", "Jenny", "Michelle", "Aria", "Google US English", "Samantha"],
+                               bpitch=1.12, brate=1.08),
+    "enthusiastic-man": dict(label="Enthusiastic man", icon="😄", edge="en-US-AndrewNeural", rate="+8%", pitch="+0Hz",
+                             playback=1.0,          # (Warm, Confident - conversation)
+                             gender="male", prefer=["Andrew", "Roger", "Guy", "Brian", "Google UK English Male", "Alex"],
+                             bpitch=1.08, brate=1.08),
+    "calm-deep-man": dict(label="Calm deep man", icon="😌", edge="en-US-ChristopherNeural", rate="-8%", pitch="-3Hz",
+                          playback=1.0,             # (Reliable, Authority - the deepest US voice)
+                          gender="male", prefer=["Christopher", "Brian", "Eric", "Davis", "Daniel", "Google UK English Male"],
+                          bpitch=0.85, brate=0.9),
+    "chipmunk": dict(label="Chipmunk", icon="🐿", edge="en-US-EmmaNeural", rate="+0%", pitch="+0Hz", playback=1.5,
+                     gender="female", prefer=["Emma", "Jenny", "Aria", "Google US English", "Samantha"],
+                     bpitch=1.9, brate=1.3),   # without edge-tts: the browser's own pitch/rate (rougher)
+}
+VOICE_FALLBACK = "en-US-AriaNeural"      # if a preset's voice is ever withdrawn
+VOICE_SAMPLES = {
+    "normal": "Hi! This is my normal voice.",
+    "enthusiastic-woman": "Oh wow, hi there! I'm so excited to help you today!",
+    "enthusiastic-man": "Hey hey! Let's do this, I'm ready to roll!",
+    "calm-deep-man": "Hello. Take a slow breath. Everything is under control.",
+    "chipmunk": "Hiya! I'm tiny, I'm fast, and I love snacks!",
+}
+VOICE_MAX_TEXT = 600
+VOICE_CACHE = 40                         # recent MP3s kept (the same reply in two tabs is made once)
+VOICE_TIMEOUT_S = 15.0
+
+
+class Voice:
+    """The chosen voice (saved in voice.json) and natural text-to-speech for the dashboard (/api/tts)."""
+
+    def __init__(self, robot, path=None):
+        import importlib.util
+        self.robot = robot
+        self.path = Path(path) if path else VOICE_FILE
+        self.name = "normal"
+        try:
+            name = json.loads(self.path.read_text(encoding="utf-8")).get("voice")
+            if name in VOICE_PRESETS:
+                self.name = name
+        except (OSError, ValueError, AttributeError):
+            pass
+        self.natural = importlib.util.find_spec("edge_tts") is not None
+        self.error = "" if self.natural else "edge-tts not installed (pip install edge-tts): using the browser's voices"
+        self.made = 0
+        self._cache = {}
+        self.lock = threading.Lock()
+
+    @staticmethod
+    def find(text):
+        """'calm deep man', 'Calm-Deep', 'deep', 'chipmunk voice' -> the preset id, or None."""
+        t = re.sub(r"[^a-z ]", " ", str(text).lower()).replace("voice", " ").split()
+        if not t:
+            return None
+        key = "-".join(t)
+        if key in VOICE_PRESETS:
+            return key
+        for vid, p in VOICE_PRESETS.items():             # every word is a word of the id or label ('man' != 'woman')
+            hay = set(re.split(r"[ -]+", vid + " " + p["label"].lower()))
+            if all(w in hay for w in t):
+                return vid
+        return None
+
+    def set(self, text):
+        vid = self.find(text)
+        if vid is None:
+            return f"Unknown voice '{text}'. Voices: {', '.join(VOICE_PRESETS)}"
+        self.name = vid
+        try:
+            self.path.write_text(json.dumps({"voice": vid}), encoding="utf-8")
+        except OSError:
+            pass
+        self.robot.announce(VOICE_SAMPLES[vid], "happy")      # the robot answers in its new voice
+        return f"Voice: {VOICE_PRESETS[vid]['label']}"
+
+    def line(self):
+        return (f"Voice: {VOICE_PRESETS[self.name]['label']} ({'natural, edge-tts' if self.natural else 'browser voices'})"
+                f"\n  voices: {', '.join(VOICE_PRESETS)}  ('voice <name>' changes it)")
+
+    def info(self):
+        return {"voice": self.name, "natural": self.natural, "error": self.error, "made": self.made,
+                "presets": [{"id": k, "label": p["label"], "icon": p["icon"], "edge": p["edge"],
+                             "playback": p["playback"], "gender": p["gender"], "prefer": p["prefer"],
+                             "pitch": p["bpitch"], "rate": p["brate"]} for k, p in VOICE_PRESETS.items()]}
+
+    def tts(self, text, vid=None):
+        """MP3 bytes of `text` in a preset (default: the chosen one). Raises RuntimeError with the reason."""
+        if not self.natural:
+            raise RuntimeError(self.error)
+        text = " ".join(str(text).split())[:VOICE_MAX_TEXT]
+        vid = vid if vid in VOICE_PRESETS else self.name
+        if not text:
+            raise RuntimeError("no text")
+        key = (vid, text)
+        with self.lock:
+            if key in self._cache:
+                return self._cache[key]
+        p = VOICE_PRESETS[vid]
+        voice, rate, pitch = p["edge"], p["rate"], p["pitch"]
+        try:
+            data = self._edge(text, voice, rate, pitch)
+        except Exception as exc:
+            try:                                          # the preset's voice gone? same character, another voice
+                data = self._edge(text, VOICE_FALLBACK, rate, pitch)
+            except Exception:
+                self.error = f"edge-tts failed ({type(exc).__name__}: {exc})"[:200] + " - is the robot online?"
+                raise RuntimeError(self.error) from exc
+        self.error = ""
+        with self.lock:
+            self.made += 1
+            self._cache[key] = data
+            while len(self._cache) > VOICE_CACHE:
+                self._cache.pop(next(iter(self._cache)))
+        return data
+
+    @staticmethod
+    def _edge(text, voice, rate, pitch):
+        import asyncio
+        import edge_tts
+
+        async def run():
+            out = bytearray()
+            async for chunk in edge_tts.Communicate(text, voice, rate=rate, pitch=pitch).stream():
+                if chunk.get("type") == "audio":
+                    out += chunk["data"]
+            return bytes(out)
+
+        data = asyncio.run(asyncio.wait_for(run(), VOICE_TIMEOUT_S))
+        if len(data) < 200:
+            raise RuntimeError("no audio came back")
+        return data
+
+    def close(self):
+        pass
 
 
 class Sounds:
@@ -8085,11 +9090,86 @@ def main():
         args.no_camera = args.no_detect = args.no_oled = args.no_bluetooth = args.no_ai = True
         args.https_port = 0
     use_project_venv(args)          # before any hardware is opened: execv replaces this process
+    if not args.no_dashboard:       # an old copy on 8080/8443 also holds the GPIO: free it BEFORE opening hardware
+        free_ports([args.port] + ([args.https_port] if args.https_port else []))
 
     install_crash_guards()
     hw = make_hardware(args.sim, use_encoders=not args.no_encoders, use_imu=not args.no_imu,
                        imu_address=int(args.imu_address, 0), touch_pin=None if args.no_touch else args.touch_pin)
     robot = Robot(hw, check_edges=not args.no_edge)
+    closers, servers = [], []            # everything with a close() (closed in reverse order), the web servers
+    try:
+        run_robot(args, hw, robot, closers, servers)
+    except KeyboardInterrupt:            # Ctrl+C at the prompt OR while starting up
+        print("\nEmergency stop requested.", flush=True)
+    finally:
+        shutdown(robot, closers, servers)
+
+
+SHUTDOWN_TIMEOUT_S = 6.0    # cleanup that takes longer than this (a stuck camera/library) is cut short
+
+
+def shutdown(robot, closers, servers):
+    """Stop the motors, close every feature and the web servers, then END THE PROCESS. A watchdog forces the exit
+    if any step hangs (and says which one), a second Ctrl+C forces it at once, and the final os._exit means no
+    library thread (picamera2, lgpio, Bluetooth ...) can keep the program - and port 8080 - alive afterwards."""
+    import signal
+
+    def stop_motors():
+        try:
+            robot.hw.drive(0, 0)
+        except Exception:
+            pass
+
+    def force(*_):
+        stop_motors()
+        print("\nForced exit (second Ctrl+C).", flush=True)
+        os._exit(130)
+
+    try:
+        signal.signal(signal.SIGINT, force)
+    except ValueError:                   # not the main thread
+        pass
+    step = ["stopping the motors"]
+
+    def watchdog():
+        stop_motors()
+        print(f"\n[exit] stuck {SHUTDOWN_TIMEOUT_S:.0f} s while {step[0]} - forcing the exit", flush=True)
+        os._exit(1)
+
+    timer = threading.Timer(SHUTDOWN_TIMEOUT_S, watchdog)
+    timer.daemon = True
+    timer.start()
+    try:
+        robot.stop()
+    except Exception:
+        stop_motors()
+    for obj in reversed(closers):
+        step[0] = f"closing {type(obj).__name__}"
+        try:
+            obj.close()
+        except Exception:
+            pass
+    for srv in servers:
+        step[0] = "closing the dashboard"
+        try:
+            srv.shutdown()
+            srv.server_close()
+        except Exception:
+            pass
+    step[0] = "closing the motors and sensors"
+    try:
+        robot.close()
+    except Exception:
+        stop_motors()
+    print("Motors stopped. Robot closed.", flush=True)
+    sys.stderr.flush()
+    os._exit(0)
+
+
+def run_robot(args, hw, robot, closers, servers):
+    """Everything after the hardware is open: the features, the web servers and the robot> prompt. main() wraps
+    it so that Ctrl+C at ANY point (also during startup) ends in shutdown()."""
     robot.speed = max(0.1, min(1.0, args.speed))
     robot.ignore_obstacles = args.ignore_obstacles
     if args.reverse_motors:
@@ -8103,7 +9183,6 @@ def main():
     robot.lift["enabled"] = not args.no_lift
     if not args.no_encoders:
         log(f"[encoders] {robot.calibration_summary()}")
-    closers = []                         # everything with a close(), closed in reverse order at the end
 
     def start(feature, factory, *a, **k):
         obj = guarded(feature, factory, *a, **k)
@@ -8120,6 +9199,8 @@ def main():
         robot.detector = start("object detection", Detector, camera if camera_on else None, model=args.model,
                                enabled=not args.no_detect, threads=max(1, args.detect_threads))
     server = None if args.no_dashboard else guarded("dashboard", start_dashboard, robot, camera, args.host, args.port)
+    if server is not None:
+        servers.append(server)
     robot.oled = start("OLED screen", Oled, robot, args.port, enabled=not args.no_oled, driver=args.oled_driver,
                        address=int(args.oled_address, 0), rotate=args.oled_rotate)
     robot.slam = start("SLAM", Slam, robot, enabled=args.slam)   # mapping: also in basic mode
@@ -8140,46 +9221,32 @@ def main():
     https = None
     if server is not None and args.https_port:
         https = guarded("https", start_https, robot, camera, args.host, args.https_port)
+        if https is not None:
+            servers.append(https)
     robot.https_port = args.https_port if https else None
     robot.dashboard_on = server is not None      # the dance's music plays on a dashboard page
+    robot.dashboard_host, robot.dashboard_port = args.host, args.port
+    if server is not None:
+        print("\n" + dashboard_links(args.host, args.port, robot.https_port))
 
     print("\n=== ROBOT CONTROL ===  mode:", hw.mode + (" (BASIC)" if args.basic else ""), "| type 'help' for commands, Ctrl+C or 'quit' to exit")
-    try:
-        while True:
-            try:
-                line = input("robot> ")
-            except EOFError:          # stdin closed (e.g. run in the background): keep the dashboard alive
-                if server is None:
-                    break
-                log("No terminal input - dashboard only. Ctrl+C to quit.")
-                while True:
-                    time.sleep(1)
-            reply = robot.execute(line)
-            if reply == "quit":
+    while True:                       # Ctrl+C here raises KeyboardInterrupt -> main() -> shutdown()
+        try:
+            line = input("robot> ")
+        except EOFError:          # stdin closed (e.g. run in the background): keep the dashboard alive
+            if server is None:
                 break
-            if reply:
-                try:
-                    print(reply)
-                except UnicodeEncodeError:   # a terminal that can't show some character (Windows code pages)
-                    print(reply.encode("ascii", "replace").decode())
-    except KeyboardInterrupt:
-        print("\nEmergency stop requested.")
-    finally:
-        robot.stop()
-        for obj in reversed(closers):
+            log("No terminal input - dashboard only. Ctrl+C to quit.")
+            while True:
+                time.sleep(1)
+        reply = robot.execute(line)
+        if reply == "quit":
+            break
+        if reply:
             try:
-                obj.close()
-            except Exception:
-                pass
-        for srv in (server, https):
-            if srv is not None:
-                try:
-                    srv.shutdown()
-                    srv.server_close()
-                except Exception:
-                    pass
-        robot.close()
-        print("Motors stopped. Robot closed.")
+                print(reply)
+            except UnicodeEncodeError:   # a terminal that can't show some character (Windows code pages)
+                print(reply.encode("ascii", "replace").decode())
 
 
 def extra_features(robot, args, start):
@@ -8191,6 +9258,7 @@ def extra_features(robot, args, start):
     robot.apis = start("web APIs", WebApis)
     robot.ideas = start("ideas", Ideas)
     robot.sounds = start("sound effects", Sounds, robot)
+    robot.voice = start("voices", Voice, robot)
     robot.dance = start("dance", Dance, robot)
 
 
