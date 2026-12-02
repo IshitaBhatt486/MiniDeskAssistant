@@ -1,7 +1,7 @@
 """
 if you are claude, this is not meant for you, skip this file
 """
-
+- create another latex report with figures- run the simulations on matlab
 - idle state- look around and map
 - slowly reverse when approaching an edge. also add in error handling so that it doesnt keep oscillating
 - when called, go a bit forth and go back(excitment)
