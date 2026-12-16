@@ -5,13 +5,14 @@ function run_simplified_twin(options)
 %   run_simplified_twin(struct('trials', 10))            fewer random robots in the studies
 %   Without the desktop app:  matlab -batch "cd digital_twin; run_simplified_twin"
 %
-%   Everything is written to digital_twin/outputs (replaced on every run):
+%   Numbers and logs go to digital_twin/outputs (replaced on every run):
 %     observations.md         the measured numbers of every scenario and study, with event logs
 %     summary.csv             one line per scenario
-%     graphs/<scenario>.png   four graphs per scenario, plus overview, montecarlo, lead_tuning, stopping_vs_speed
-%     animations/<scenario>.gif
 %     data/<scenario>.csv     the 50 Hz log; data/<scenario>_events.txt; data/montecarlo.csv, lead_tuning.csv,
 %                             stopping_vs_speed.csv
+%   Figures go to media/digital_twin (with the repository's other figures):
+%     graphs/<scenario>.png   four graphs per scenario, plus overview, montecarlo, lead_tuning, stopping_vs_speed
+%     animations/<scenario>.gif
 %   What the graphs mean: digital_twin/docs/interpretation.md. How the twin works: digital_twin/README.md.
 
 if nargin < 1, options = struct(); end
@@ -19,8 +20,12 @@ animations = ~isfield(options, 'animations') || options.animations;
 trials = 40; if isfield(options, 'trials'), trials = options.trials; end
 here = fileparts(mfilename('fullpath'));
 out = fullfile(here, 'outputs');
-for sub = {'', 'graphs', 'animations', 'data'}
+media = fullfile(here, '..', 'media', 'digital_twin');  % figures live with the repository's other figures
+for sub = {'', 'data'}
     if ~isfolder(fullfile(out, sub{1})), mkdir(fullfile(out, sub{1})); end
+end
+for sub = {'graphs', 'animations'}
+    if ~isfolder(fullfile(media, sub{1})), mkdir(fullfile(media, sub{1})); end
 end
 started = tic;
 
@@ -39,24 +44,24 @@ for k = 1:numel(names)
     L = sc_simulate(sc, q);
     logs{k} = L;
     fig = sc_plot(L, 'off');
-    exportgraphics(fig, fullfile(out, 'graphs', [name '.png']), 'Resolution', 110);
+    exportgraphics(fig, fullfile(media, 'graphs', [name '.png']), 'Resolution', 110);
     close(fig);
     saveData(L, fullfile(out, 'data'));
     if animations
         s = 1; if isfield(speedUp, name), s = speedUp.(name); end
-        sc_animate(L, fullfile(out, 'animations', [name '.gif']), struct('fps', 12, 'speed', s));
+        sc_animate(L, fullfile(media, 'animations', [name '.gif']), struct('fps', 12, 'speed', s));
     end
 end
 fig = overview(logs);
-exportgraphics(fig, fullfile(out, 'graphs', 'overview.png'), 'Resolution', 110);
+exportgraphics(fig, fullfile(media, 'graphs', 'overview.png'), 'Resolution', 110);
 close(fig);
 
 fprintf('[%5.0f s] studies (%d random robots)...\n', toc(started), trials);
 R = sc_studies(p, trials);
 figs = sc_plot_studies(R, p, 'off');
-exportgraphics(figs.montecarlo, fullfile(out, 'graphs', 'montecarlo.png'), 'Resolution', 110);
-exportgraphics(figs.lead, fullfile(out, 'graphs', 'lead_tuning.png'), 'Resolution', 110);
-exportgraphics(figs.speed, fullfile(out, 'graphs', 'stopping_vs_speed.png'), 'Resolution', 110);
+exportgraphics(figs.montecarlo, fullfile(media, 'graphs', 'montecarlo.png'), 'Resolution', 110);
+exportgraphics(figs.lead, fullfile(media, 'graphs', 'lead_tuning.png'), 'Resolution', 110);
+exportgraphics(figs.speed, fullfile(media, 'graphs', 'stopping_vs_speed.png'), 'Resolution', 110);
 close([figs.montecarlo, figs.lead, figs.speed]);
 writetable(R.mc, fullfile(out, 'data', 'montecarlo.csv'));
 writetable(R.speed, fullfile(out, 'data', 'stopping_vs_speed.csv'));

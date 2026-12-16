@@ -36,7 +36,7 @@ for k = 1:numel(logs)
     for e = 1:size(L.events, 1), add(sprintf('%6.2f s  %s', L.events{e, 1}, L.events{e, 2})); end
     add('```');
     add('');
-    add(sprintf('Graphs: `graphs/%s.png` - animation: `animations/%s.gif` - data: `data/%s.csv`', L.name, L.name, L.name));
+    add(sprintf('Graphs: `media/digital_twin/graphs/%s.png` - animation: `media/digital_twin/animations/%s.gif` - data: `data/%s.csv`', L.name, L.name, L.name));
     add('');
     rows(end + 1) = struct('scenario', string(L.name), 'what_happened', string(lines{1}), 'key_number', string(key), ...
         'final_x_m', L.x(end), 'final_y_m', L.y(end), 'final_heading_deg', rad2deg(L.th(end)), ...

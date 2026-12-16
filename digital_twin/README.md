@@ -43,9 +43,10 @@ Change something and see what happens, for example a weaker battery:
 [sc, p] = sc_scenario('turn_90'); p.battery = 0.6; L = sc_simulate(sc, p); L.moves.turned
 ```
 
-## What `run_simplified_twin` writes to `outputs/`
+## What `run_simplified_twin` writes to `outputs/` and `media/digital_twin/`
 
-All files are replaced on every run.
+All files are replaced on every run. The figures (`graphs/`, `animations/`) go to `media/digital_twin/` at the top of the
+repository, with the repository's other figures; the rest goes to `outputs/`.
 
 | File | Contents |
 | --- | --- |

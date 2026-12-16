@@ -37,7 +37,7 @@ Event log:
   3.74 s  Drive done: 29.6 cm (encoders)
 ```
 
-Graphs: `graphs/drive_30cm.png` - animation: `animations/drive_30cm.gif` - data: `data/drive_30cm.csv`
+Graphs: `media/digital_twin/graphs/drive_30cm.png` - animation: `media/digital_twin/animations/drive_30cm.gif` - data: `data/drive_30cm.csv`
 
 ### drive_30cm_timed
 
@@ -55,7 +55,7 @@ Event log:
   2.90 s  Move done
 ```
 
-Graphs: `graphs/drive_30cm_timed.png` - animation: `animations/drive_30cm_timed.gif` - data: `data/drive_30cm_timed.csv`
+Graphs: `media/digital_twin/graphs/drive_30cm_timed.png` - animation: `media/digital_twin/animations/drive_30cm_timed.gif` - data: `data/drive_30cm_timed.csv`
 
 ### turn_90
 
@@ -71,7 +71,7 @@ Event log:
   1.72 s  Turn done: 88 deg (gyro)
 ```
 
-Graphs: `graphs/turn_90.png` - animation: `animations/turn_90.gif` - data: `data/turn_90.csv`
+Graphs: `media/digital_twin/graphs/turn_90.png` - animation: `media/digital_twin/animations/turn_90.gif` - data: `data/turn_90.csv`
 
 ### turn_90_timed
 
@@ -87,7 +87,7 @@ Event log:
   1.26 s  Move done
 ```
 
-Graphs: `graphs/turn_90_timed.png` - animation: `animations/turn_90_timed.gif` - data: `data/turn_90_timed.csv`
+Graphs: `media/digital_twin/graphs/turn_90_timed.png` - animation: `media/digital_twin/animations/turn_90_timed.gif` - data: `data/turn_90_timed.csv`
 
 ### obstacle_stop
 
@@ -110,7 +110,7 @@ Event log:
   5.48 s  Drive done: 4.6 cm (encoders)
 ```
 
-Graphs: `graphs/obstacle_stop.png` - animation: `animations/obstacle_stop.gif` - data: `data/obstacle_stop.csv`
+Graphs: `media/digital_twin/graphs/obstacle_stop.png` - animation: `media/digital_twin/animations/obstacle_stop.gif` - data: `data/obstacle_stop.csv`
 
 ### edge_stop
 
@@ -127,7 +127,7 @@ Event log:
   4.28 s  STOPPED: front edge detected
 ```
 
-Graphs: `graphs/edge_stop.png` - animation: `animations/edge_stop.gif` - data: `data/edge_stop.csv`
+Graphs: `media/digital_twin/graphs/edge_stop.png` - animation: `media/digital_twin/animations/edge_stop.gif` - data: `data/edge_stop.csv`
 
 ### stuck_wheel
 
@@ -143,7 +143,7 @@ Event log:
   1.80 s  STOPPED: left wheel stuck (motor on, encoder not turning)
 ```
 
-Graphs: `graphs/stuck_wheel.png` - animation: `animations/stuck_wheel.gif` - data: `data/stuck_wheel.csv`
+Graphs: `media/digital_twin/graphs/stuck_wheel.png` - animation: `media/digital_twin/animations/stuck_wheel.gif` - data: `data/stuck_wheel.csv`
 
 ### face_user
 
@@ -164,7 +164,7 @@ Event log:
  14.82 s  Turn done: 25 deg (gyro)
 ```
 
-Graphs: `graphs/face_user.png` - animation: `animations/face_user.gif` - data: `data/face_user.csv`
+Graphs: `media/digital_twin/graphs/face_user.png` - animation: `media/digital_twin/animations/face_user.gif` - data: `data/face_user.csv`
 
 ### go_to_cup
 
@@ -194,7 +194,7 @@ Event log:
  22.80 s  Go to home: arrived back where I started (2 cm off by its own estimate)
 ```
 
-Graphs: `graphs/go_to_cup.png` - animation: `animations/go_to_cup.gif` - data: `data/go_to_cup.csv`
+Graphs: `media/digital_twin/graphs/go_to_cup.png` - animation: `media/digital_twin/animations/go_to_cup.gif` - data: `data/go_to_cup.csv`
 
 ## Repeatability (Monte Carlo)
 

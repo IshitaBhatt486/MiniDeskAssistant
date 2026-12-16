@@ -1,6 +1,6 @@
 # Reading the digital twin's results
 
-What each graph, animation and number in `digital_twin/outputs/` shows, what it means for the robot, and what
+What each graph, animation and number in `digital_twin/outputs/` and `media/digital_twin/` shows, what it means for the robot, and what
 to change. The numbers below are from the run of 26 Nov 2026 (`outputs/observations.md` has the current ones;
 the scenarios use fixed random seeds, so a run without code changes gives the same numbers).
 
@@ -45,7 +45,7 @@ Red vertical lines in the time plots mark a safety stop, labelled with the progr
 
 Setup: left motor 8 % weaker than the right, battery at 85 %.
 
-![drive_30cm](../outputs/graphs/drive_30cm.png)
+![drive_30cm](../../media/digital_twin/graphs/drive_30cm.png)
 
 - **Distance tile.** The aqua line is the wheel that rolled further, measured by its encoder. The program stops
   when it reaches 30 cm - `DRIVE_LEAD_M` (0.5 cm), and coasting adds 0.43 cm, so that wheel ends at **30.1 cm**:
@@ -67,7 +67,7 @@ mismatch gives ~14 deg per 30 cm, which is 7 cm sideways after 30 cm.
 
 ## drive_30cm_timed: the same without encoder calibration
 
-![drive_30cm_timed](../outputs/graphs/drive_30cm_timed.png)
+![drive_30cm_timed](../../media/digital_twin/graphs/drive_30cm_timed.png)
 
 - Without a calibration the program drives for `distance / (speed x 0.25 m/s)` = 2.4 s. The real wheels are slower
   than that model, so the robot covers only **21.1 cm** of 30 cm (-30 %).
@@ -82,7 +82,7 @@ mismatch gives ~14 deg per 30 cm, which is 7 cm sideways after 30 cm.
 
 Setup: battery at 75 %.
 
-![turn_90](../outputs/graphs/turn_90.png)
+![turn_90](../../media/digital_twin/graphs/turn_90.png)
 
 - **Heading tile.** The gyro (aqua dashed) and the real heading (blue) lie on top of each other. The motors stop
   when the gyro reaches 87 deg (90 - `IMU_TURN_LEAD_DEG`), and the robot coasts on to **91.1 deg**.
@@ -93,7 +93,7 @@ Setup: battery at 75 %.
 
 ## turn_90_timed: the same without an IMU
 
-![turn_90_timed](../outputs/graphs/turn_90_timed.png)
+![turn_90_timed](../../media/digital_twin/graphs/turn_90_timed.png)
 
 - The turn is timed from the motor model (0.75 s at the assumed 119 deg/s), but on this battery the robot only
   manages 76 deg/s, and it also needs time to speed up. It turns **55.9 deg** instead of 90 (-34 deg).
@@ -106,7 +106,7 @@ dance all rely on turns, so keep the IMU working (the program falls back to timi
 Setup: `forward 4` straight at the book (35 cm ahead), with 6 % of sonar pings made stray echoes. Then
 `forward 1` again, then `back 5cm`.
 
-![obstacle_stop](../outputs/graphs/obstacle_stop.png)
+![obstacle_stop](../../media/digital_twin/graphs/obstacle_stop.png)
 
 - **Front sonar tile.** Grey dots: single pings. Black: the true distance. Blue: what the safety rule uses (median
   of the last 3 pings, then the noise filter). The blue line is a staircase that lags the black line:
@@ -133,7 +133,7 @@ front sonar more often than the others (for example front, right, front, rear, f
 
 ## edge_stop: driving towards the edge of the desk
 
-![edge_stop](../outputs/graphs/edge_stop.png)
+![edge_stop](../../media/digital_twin/graphs/edge_stop.png)
 
 - **Distance tile.** Blue: robot centre to the edge; aqua: the front IR sensor (8 cm ahead of the centre) to the
   edge; orange dashed: the front of the body (7.5 cm radius) to the edge. The IR passes the edge at 4.26 s.
@@ -147,7 +147,7 @@ is mounted (8 cm ahead). Debounce and coasting cost about 1 cm.
 
 ## stuck_wheel: the left wheel jams during `forward 30cm`
 
-![stuck_wheel](../outputs/graphs/stuck_wheel.png)
+![stuck_wheel](../../media/digital_twin/graphs/stuck_wheel.png)
 
 - **Encoder tile.** At 1.0 s the left encoder (blue) stops counting while the right one (orange) keeps going. The
   program declares "left wheel stuck" after exactly `STUCK_AFTER_S` = **0.80 s** and stops.
@@ -164,7 +164,7 @@ trigger it).
 The person starts 1.3 m away, 25 deg to the robot's right, walks to 67 deg right (3-7 s), waits, then walks to
 109 deg right (11-15 s). The camera reports a person every 0.3 s, 0.2 s after the picture was taken.
 
-![face_user](../outputs/graphs/face_user.png)
+![face_user](../../media/digital_twin/graphs/face_user.png)
 
 - **Bearing tile.** Blue: where the person is relative to the robot's nose. Aqua band: "facing you" (+-10 deg).
   Orange lines: the robot turns. Dotted: the camera's edge (+-31 deg).
@@ -190,7 +190,7 @@ turning by the bearing plus a little extra in the direction of motion, or a "loo
 Setup: the robot starts left of centre facing away from the cup (76 cm away, outside the camera's view), with a
 5 % weak left motor and an encoder calibration that is 3 % off.
 
-![go_to_cup](../outputs/graphs/go_to_cup.png)
+![go_to_cup](../../media/digital_twin/graphs/go_to_cup.png)
 
 - **Where the cup is tile.** The cup's bearing starts at 120 deg (behind-left). The navigator looks for 1 s, turns
   40 deg, and repeats: 120 -> 80 -> 37 deg. 37 deg is still outside the 31 deg half view (yellow band), so it takes
@@ -222,7 +222,7 @@ robot left the desk, nothing went through an object).
 
 ## montecarlo.png: how repeatable are moves?
 
-![montecarlo](../outputs/graphs/montecarlo.png)
+![montecarlo](../../media/digital_twin/graphs/montecarlo.png)
 
 40 random robots, each with its own motor strengths (88-100 %), battery (70-100 %), coasting (30-80 ms), dead
 zone (5-12 %) and encoder calibration error (2 %). Each dot is one robot; the black bar is the mean.
@@ -243,7 +243,7 @@ zone (5-12 %) and encoder calibration error (2 %). Each dot is one robot; the bl
 
 ## lead_tuning.png: are DRIVE_LEAD_M and IMU_TURN_LEAD_DEG right?
 
-![lead_tuning](../outputs/graphs/lead_tuning.png)
+![lead_tuning](../../media/digital_twin/graphs/lead_tuning.png)
 
 The program stops the motors a little early so that the robot coasts onto the target. Each point is the mean end
 error over the 40 robots; the band is +-1 sd. The dashed line is the value in the code.
@@ -260,7 +260,7 @@ the model assumes, that will be ~5 deg.
 
 ## stopping_vs_speed.png: does going faster break the safety margins?
 
-![stopping_vs_speed](../outputs/graphs/stopping_vs_speed.png)
+![stopping_vs_speed](../../media/digital_twin/graphs/stopping_vs_speed.png)
 
 | speed | real gap to the book (limit 20 cm) | robot centre to the edge | body over the edge |
 | --- | --- | --- | --- |
