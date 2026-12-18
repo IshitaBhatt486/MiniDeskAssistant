@@ -15,7 +15,7 @@ import sys
 
 
 def main():
-    # 21 Nov 2026: errors are explained instead of dumped (deskbot/recovery.py, docs/error-recovery.md).
+    # 21 Nov 2026: errors are explained instead of dumped (deskbot/recovery.py, docs/setup/error-recovery.md).
     # Started with the system Python (`python3 main.py` on the Pi)? Switch to .venv, where setup.sh put the packages.
     from deskbot import recovery
     recovery.use_project_venv()

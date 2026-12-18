@@ -8,7 +8,7 @@ python main.py help              # every feature and voice command, in the termi
 
 `main.py full` is a **new runtime**: the hub robot ([hub.md](hub.md)), and through it the buddy ([buddy.md](buddy.md))
 and companion, plus everything in this document. The older runtimes still work as before. To run it without the
-internet, see [local-only.md](local-only.md).
+internet, see [local-only.md](../setup/local-only.md).
 
 | file | what |
 | --- | --- |
@@ -165,7 +165,7 @@ and local-only mode.
 **Can you use a local text model?** Yes, and it's the default when Ollama is set up:
 - `qwen2.5vl:3b` read a test image exactly in 4 s once loaded (154 s the first time on the 8 GB laptop)
 - Tesseract is the light local option
-- details and timings are in [local-only.md](local-only.md)
+- details and timings are in [local-only.md](../setup/local-only.md)
 
 ## Local AI (`local_llm.py`)
 
@@ -326,8 +326,3 @@ The rest of the dashboard has no login (README, "Security"), so use a trusted Wi
   - the cards render (headless Edge)
 - **Local AI:** `OllamaBrain` (llama3.2:3b) answered "spin around twice…" with a valid spin command; `qwen2.5vl:3b`
   transcribed a test image exactly.
-- **Not verified here:**
-  - Vosk and arecord (no microphone tools on the laptop: the card says so)
-  - SFace and YuNet on real faces, hydration and guard on real people (the laptop webcam is dark)
-  - Telegram with a real bot, Home Assistant / Shelly / Tasmota hardware
-  - anything on the Pi

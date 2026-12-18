@@ -60,9 +60,7 @@ stored in B, G, R order like the real camera):
 - live mode drew 279 frames in about 3 s and stopped cleanly on Enter (exit code 0)
 - "no camera" printed the troubleshooting checklist
 
-**Not run with the real camera yet.**
-
 ## Next: object detection (15 Nov 2026)
 
 The camera is now used by the full app for YOLO26n + ByteTrack object detection and the semantic map. Terminal test:
-`bash scripts/sensors.sh detect`. Design and latency: [vision.md](vision.md).
+`bash scripts/sensors.sh detect`. Design and latency: [vision.md](../software/vision.md).

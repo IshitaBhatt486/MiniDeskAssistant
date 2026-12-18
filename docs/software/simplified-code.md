@@ -1089,7 +1089,7 @@ One question at a time: asking while it is still thinking gets "Still thinking a
 
 ### Voice in, voice out (the laptop is the speaker for now)
 
-**Speaking** happens in the browser, not on the Pi (the Pi has no speaker yet, see `docs/laptop-speaker.md`). Tick
+**Speaking** happens in the browser, not on the Pi (the Pi has no speaker yet, see `docs/setup/laptop-speaker.md`). Tick
 **🔊 Speak replies here** on the dashboard. Every new reply is read out with the browser's speech synthesis
 (`speechSynthesis`, pitch 1.6, a small robot voice). The tick is remembered in that browser (`localStorage`
 `robot-speak`), and ticking it says "Okay, I will talk here.", which also satisfies the browser's "sound needs a
@@ -2011,5 +2011,5 @@ the sonar scanner, the noise filter, gyro-ended turns, encoder-ended drives, stu
 and the navigator, on a physical model of the robot (motor lag, coasting, dead zone, mismatch, battery, sensor
 noise). It reads this file's constants (`STOP_DISTANCE`, `IMU_TURN_LEAD_DEG`, ...) every run, so a changed value
 is picked up without editing the twin. Results go to `digital_twin/outputs/`, and their meaning is explained in
-[digital_twin/docs/interpretation.md](../digital_twin/docs/interpretation.md).
-See [digital_twin/README.md](../digital_twin/README.md).
+[digital_twin/docs/interpretation.md](../../digital_twin/docs/interpretation.md).
+See [digital_twin/README.md](../../digital_twin/README.md).

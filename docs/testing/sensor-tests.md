@@ -77,8 +77,6 @@ Both scripts were run as real processes against a fake `gpiozero` module with ti
 - `q` exits with code 0
 - a dead sensor shows `>200 cm (no echo)`
 
-**Not run on the real Pi yet.**
-
 ## Camera option (15 Nov 2026)
 
 The old `test_sensors.py` had a 7th entry, **camera**. In `hardware_test.py` the camera is its own test in the main
@@ -86,7 +84,7 @@ menu (`camera`), with the same renderer and the same "no camera" checklist.
 
 The new `scripts/sensors.sh` (deskbot) has the same tests plus **all sensors at once** (a live table) and
 **camera + object detection** (YOLO26n + ByteTrack, boxes drawn in the terminal, fps / latency / tracked labels on a status
-line). It works with `--camera pi|webcam|sim`. See [deskbot.md](deskbot.md).
+line). It works with `--camera pi|webcam|sim`. See [deskbot.md](../software/deskbot.md).
 
 Verified with fake `gpiozero`/`picamera2` modules: option 7 streamed 145 frames in 2 s and stopped on Enter. In a Windows
 pipe (cp1252) the `▀` character can't be printed; Pi terminals are UTF-8, so this doesn't happen there.

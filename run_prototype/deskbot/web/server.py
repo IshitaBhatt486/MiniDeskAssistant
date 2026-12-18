@@ -11,7 +11,7 @@ Extends dashboard/server.py (same JSON API, same security rules, same drive/safe
     GET  /camera.jpg          one annotated frame
     POST /api/sim/shuffle     (simulation) move the mug somewhere else, to watch stale data fade
 
-Design: docs/deskbot.md
+Design: docs/software/deskbot.md
 """
 
 from __future__ import annotations

@@ -10,7 +10,7 @@ points can't be followed (blur, a textureless surface) is HELD where it was unti
 (at most detect_every - 1 frames away), rather than disappearing and reappearing.
 
 Same idea as MedianFlow and as "detect + track in between" pipelines on embedded boards
-(see docs/runtime.md for the references).
+(see docs/software/runtime.md for the references).
 """
 
 from __future__ import annotations

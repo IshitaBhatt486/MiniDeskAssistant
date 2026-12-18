@@ -2,8 +2,6 @@
 
 Only the `run_prototype/` folder goes on the Pi. It is installed as `~/deskbot`.
 
-> These steps have not yet been run on a real Pi. The first install may show problems that the simulator can't.
-
 ## What you need
 
 | Item | Recommendation |
@@ -15,7 +13,7 @@ Only the `run_prototype/` folder goes on the Pi. It is installed as `~/deskbot`.
 | Network | Internet on the Pi during installation, on the same network as your laptop |
 | Laptop | Git Bash on Windows, or any Linux or macOS terminal |
 
-Finish the wiring first: see [`pins.md`](pins.md). The encoder outputs must be at 3.3 V logic, because the Pi's GPIO pins are not 5 V tolerant.
+Finish the wiring first: see [`pins.md`](../hardware/pins.md). The encoder outputs must be at 3.3 V logic, because the Pi's GPIO pins are not 5 V tolerant.
 
 ## 1. Prepare the card
 
@@ -156,4 +154,4 @@ bash scripts/setup.sh
 | Voice input doesn't work | Run `.venv/bin/python main.py doctor`, and check that `pywhispercpp` (whisper.cpp) installed. You can still type on the dashboard |
 | The robot drives the wrong way | Stop it and correct the motor wiring or pin settings in `robot_config.py` before continuing |
 
-More detail: [`deploy.md`](deploy.md), [`pi.md`](pi.md), [`encoders.md`](encoders.md) and [`companion.md`](companion.md).
+More detail: [`deploy.md`](deploy.md), [`pi.md`](pi.md), [`encoders.md`](../hardware/encoders.md) and [`companion.md`](../features/companion.md).

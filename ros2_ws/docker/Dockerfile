@@ -1,5 +1,5 @@
 # ROS 2 Jazzy with what the robot's nodes need. For Raspberry Pi OS, which has no ROS 2 packages of its own.
-#   docker build -t deskbot-ros ros2_ws/docker          See docs/ros2.md for the run command.
+#   docker build -t deskbot-ros ros2_ws/docker          See docs/software/ros2.md for the run command.
 FROM ros:jazzy-ros-base
 
 RUN apt-get update \

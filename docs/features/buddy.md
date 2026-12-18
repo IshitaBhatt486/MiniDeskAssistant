@@ -343,8 +343,6 @@ Like the rest of the API, every POST needs `Content-Type: application/json`.
   - a Myntra sale → skipped (−5)
   - an OTP → blocked and hidden
   - the dashboard cards render (headless Edge)
-- Not verified here: the real speaker, motors and OLED (Pi only), the Claude triage call against the live API (no key
-  on the laptop; the tests use a scripted client), and an actual Android automation app posting.
 
 ## 9. Future
 

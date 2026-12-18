@@ -14,7 +14,7 @@ Extra routes on top of the buddy's:
     POST /api/hub/spotify                  {"play": "query", "kind": ""} | {"action": "pause"|..., "volume": n}
     POST /api/hub/settings                 {"costs": {...}, "google": {...}, "spotify": {...}, "focus": {...}}
 
-Design and security: docs/hub.md
+Design and security: docs/features/hub.md
 """
 
 from __future__ import annotations
@@ -190,7 +190,7 @@ def run_hub(sim=False, host="127.0.0.1", port=8000, camera=None, https_port=8443
         if not hub.pin.pin:
             log("Connected accounts are locked: set ADMIN_PIN in secrets.env to connect Google or Spotify")
         if accounts.vault.encryption != "fernet":
-            log(f"Account tokens are not encrypted ({accounts.vault.encryption}); see docs/hub.md")
+            log(f"Account tokens are not encrypted ({accounts.vault.encryption}); see docs/features/hub.md")
         connected = [p for p, r in accounts.status().items() if r["connected"]]
         log(f"Hub ready: {len(ideas.ideas)} ideas, accounts connected: {', '.join(connected) or 'none'}")
         extra_close = on_ready_extra(ctx, app, comp, buddy, hub) if on_ready_extra else None

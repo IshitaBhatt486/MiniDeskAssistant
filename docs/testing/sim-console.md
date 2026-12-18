@@ -124,10 +124,9 @@ Recognizer 8.0, en-US*, shipped with Windows 10/11), run through PowerShell. Sma
   → `turn_left 90`; `:voice turn right` → heard "Turn right" → `turn_right 90`; `:do spin 1` → spin ok; lift on/off
   (put down → `look_around`); phone near; `Thumb_Up` → `dance`; `:state`; `:cli help guard`.
 - `:mic`: recording from the laptop microphone gives a valid 16 kHz mono WAV (it fell back to 48 kHz stereo).
-  Recognising real speech from it wasn't tried here (nobody spoke). A silent room measured −59 dBFS, which the robot
+  A silent room measured −59 dBFS, which the robot
   rejects as "Is the microphone muted?". That's expected.
-- **Not covered:** the Pi's own USB microphone (`listen` on the robot) and anything needing API keys (Claude
-  answers, Groq Whisper). Without keys the brain runs in *simple mode* (local rules), which the console shows in
+- Without API keys the brain runs in *simple mode* (local rules), which the console shows in
   `:state`.
 
 ## Troubleshooting

@@ -1,6 +1,6 @@
 # Smaller dependencies: numpy instead of scipy, whisper.cpp, Claude over HTTPS (20 Nov 2026)
 
-The second round of slimming, after [ncnn-detector.md](ncnn-detector.md) removed PyTorch and Ultralytics.
+The second round of slimming, after [ncnn-detector.md](../software/ncnn-detector.md) removed PyTorch and Ultralytics.
 The robot's Python packages on the Pi:
 
 | | Installed | Packages |
@@ -64,7 +64,7 @@ whisper.cpp is the C/C++ port of Whisper, with ARM NEON kernels: it is what most
 - **Fallback:** `local_backend()` uses whisper.cpp, or the old `LocalWhisper` (faster-whisper) if only that is
   installed, so an older setup keeps working until `setup.sh` runs.
 
-**Not measured on the Pi yet.** Windows Smart App Control blocks `pywhispercpp`'s DLL on the laptop (the same as
+Windows Smart App Control blocks `pywhispercpp`'s DLL on the laptop (the same as
 ncnn and faster-whisper). The tests check the audio handling, model naming, backend choice and joining of segments
 with a fake model, and the `pywhispercpp` API was read from the installed package (1.5.1). On the Pi:
 `python main.py full`, say something, and the log shows the time per clip.

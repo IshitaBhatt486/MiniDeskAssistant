@@ -14,7 +14,7 @@ Extra routes on top of the companion's:
     POST /api/buddy/celebrate               {}   try the celebration
     POST /api/buddy/token                   {}   make a new phone token (the old one stops working)
 
-Design: docs/buddy.md
+Design: docs/features/buddy.md
 """
 
 from __future__ import annotations

@@ -1,5 +1,5 @@
-"""Fixes ported to run_prototype from legacy/simplified_code.py (24 Nov 2026). See docs/simplified-code.md and
-docs/run-prototype-fixes.md. Each test fails on the code before the fix."""
+"""Fixes ported to run_prototype from legacy/simplified_code.py (24 Nov 2026). See docs/software/simplified-code.md and
+docs/software/run-prototype-fixes.md. Each test fails on the code before the fix."""
 
 import math
 import threading

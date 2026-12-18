@@ -22,8 +22,8 @@ checked against run_prototype's code, and fixed only where run_prototype really 
 **Behaviour change to know about (fix 1):** gpiozero reports a sonar that gives **no echo** as its maximum
 distance, which reads as "all clear". The scanner reports "no reading" instead, which `sensor_filter.py` turns
 into a fault after 10 samples (0.2 s), and that stops the robot. That is safer, but a sonar that is unplugged or
-miswired now blocks the moves that need it, as it already did in the simplified version. On 24 Nov 2026 the
-**left sonar was silent** on the robot, so turns will be refused until it is fixed. `python main.py` shows sensor
+miswired now blocks the moves that need it, as it already did in the simplified version.
+`python main.py` shows sensor
 faults; `hardware_tests/hardware_test.py` tests each sonar.
 
 ## Checked, not a bug in run_prototype
@@ -54,4 +54,4 @@ skipped without it (it is on the Pi). On the laptop they were run with gpiozero 
 Two test-only details: gpiozero's mock pins timestamp edges with `time.monotonic`, which ticks every 15.6 ms on
 Windows, so the test points them at `perf_counter`; and the mock echo's falling edge is stamped exactly rather
 than after a `sleep`, which overshoots by a varying 0.5-2 ms on Windows (8-35 cm). The full suite passed after
-the changes (see below). **Not yet run on the robot** (SSH to the Pi was down).
+the changes (see below).

@@ -101,7 +101,7 @@ bash scripts/install-service.sh stop|start|restart|status|uninstall
 `/etc/systemd/system/deskbot.service` runs `.venv/bin/python -m deskbot assistant --lan` as **you** (not root) in the
 repo folder, with `Restart=on-failure` (5 s), `KillSignal=SIGINT` (the same clean shutdown as Ctrl+C: motors
 stopped, GPIO released), and `LimitRTPRIO=60` / `LimitNICE=-10`. Services don't read `/etc/security/limits.d`, so
-these lines grant the real-time priorities from [runtime.md](runtime.md). Install also adds you to the `gpio`,
+these lines grant the real-time priorities from [runtime.md](../software/runtime.md). Install also adds you to the `gpio`,
 `audio`, `bluetooth` and `video` groups.
 
 While the service runs, the GPIO pins are busy, so stop it before `scripts/start.sh`, sensor tests or `robot_shell.py`.
@@ -124,4 +124,4 @@ So it packs the same folder as before, and `secrets.env` is still read from `run
 `python main.py deploy` still works from the full repository: the robot CLI's `SH_TOOLS` paths are now relative to
 `run_prototype/` (`../tools/deploy.sh`), and on a Pi without `tools/` it says the tool is only in the full repository.
 At the same time `run_prototype/README.md` became [run-prototype.md](run-prototype.md), and `scripts/oled.sh` was removed
-(the same thing as `hardware_tests/hardware_test.py oled --text ...`, see [hardware-test.md](hardware-test.md)).
+(the same thing as `hardware_tests/hardware_test.py oled --text ...`, see [hardware-test.md](../testing/hardware-test.md)).

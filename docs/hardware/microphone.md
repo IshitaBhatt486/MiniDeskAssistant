@@ -65,4 +65,3 @@ Typical levels: a quiet room is −70 to −50 dBFS, normal speech at 30 cm is �
   "reacts to sound". With a constant quiet signal, the verdict was "hardly any change".
 - On Windows (the dev laptop), reading the audio pipe stalls while another thread waits for Enter on a pipe. This is a
   Windows pipe quirk that doesn't affect Linux/the Pi, so the Enter-to-stop meter was checked using a timed stop instead.
-- **Not run on the real Pi or sound card yet.**

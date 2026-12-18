@@ -95,6 +95,4 @@ block characters work on Windows consoles too.
   Sensors and map stopped with "No module named gpiozero" and the mic with "arecord not found", as expected
   off the Pi. Drive was skipped without `--motors`.
 
-`robot_shell.py` (docs/robot-shell.md) contains a copy of this file's hardware/vision/map code, so it runs on its own.
-
-Not yet run on the Pi: real sonars, IR, picamera2, NCNN, arecord/aplay and motors.
+`robot_shell.py` (docs/testing/robot-shell.md) contains a copy of this file's hardware/vision/map code, so it runs on its own.

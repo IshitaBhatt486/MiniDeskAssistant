@@ -1,7 +1,7 @@
 """
 Connected accounts (Google, Spotify): OAuth 2.0 sign-in, token storage, refresh, disconnect.
 
-Security model (details and remaining risks: docs/hub.md section 2):
+Security model (details and remaining risks: docs/features/hub.md section 2):
     - Authorization code flow with PKCE (S256) and a random one-time `state` (10 minutes), checked with
       hmac.compare_digest. A code without a matching state is refused.
     - Smallest scopes that work: Google calendar.events + openid email; Spotify playback + user-read-private.
@@ -242,7 +242,7 @@ class Accounts:
             raise AccountError("unknown provider")
         cid, _ = self.client(provider)
         if not cid:
-            raise AccountError(f"Add {PROVIDERS[provider]['client_id_env']} to secrets.env first (see docs/hub.md)")
+            raise AccountError(f"Add {PROVIDERS[provider]['client_id_env']} to secrets.env first (see docs/features/hub.md)")
         cfg = PROVIDERS[provider]
         verifier = _b64url(secrets.token_bytes(48))
         state = _b64url(secrets.token_bytes(24))

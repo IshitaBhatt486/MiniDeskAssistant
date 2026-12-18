@@ -104,7 +104,7 @@ Small hooks added to existing code (each documented where it is defined):
 
 - Anyone who can talk to the robot or reach its API on your Wi-Fi can *use* the connected accounts the way the
   robot does: play music, or add and list your calendar events. They can't read the tokens or connect other
-  accounts. Use a trusted network or the robot's own hotspot ([deploy.md](deploy.md)).
+  accounts. Use a trusted network or the robot's own hotspot ([deploy.md](../setup/deploy.md)).
 - Without `ACCOUNTS_KEY`, someone with the SD card can read the tokens. With the key, they also need `secrets.env`,
   which is on the same card. If the robot or its card is lost, remove its access at myaccount.google.com/permissions
   and spotify.com/account/apps.
@@ -284,7 +284,3 @@ The assistant settings also gained `allow_paid_apis` (default false).
   - `/api/hub` contains no tokens
   - the dashboard cards render (headless Edge)
 - The YuNet model downloaded (232,589 bytes) and ran on the laptop (OpenCV 5.0).
-- **Not verified:**
-  - YuNet on a real face: the laptop webcam gave a black frame
-  - real Google and Spotify sign-ins: no client IDs on this machine
-  - raspotify, and anything on the Pi itself

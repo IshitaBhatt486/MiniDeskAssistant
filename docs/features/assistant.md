@@ -1,6 +1,6 @@
 # Voice assistant, AI brain, remote and warnings (17 Nov 2026)
 
-`python -m deskbot assistant` (= `scripts/assistant.sh`) runs the 4-process robot from [runtime.md](runtime.md)
+`python -m deskbot assistant` (= `scripts/assistant.sh`) runs the 4-process robot from [runtime.md](../software/runtime.md)
 **plus**: speech → text → AI (with what the camera sees and a personality you set) → a JSON reply holding speech
 and commands → a chipmunk voice on the speaker and the robot's actions. It also adds a phone remote, Bluetooth
 presence ([presence.md](presence.md)), lift detection, live mapping while moving, and spoken warnings for every
@@ -14,7 +14,7 @@ failure. The older entry points (`deskbot run`, `--single-process`, `dashboard/*
 | Secrets | `secrets.env` (copy `secrets.env.example`): `ANTHROPIC_API_KEY`, `GROQ_API_KEY` (or `OPENAI_API_KEY`) |
 | Settings | dashboard → *Personality & voice*, saved in `data/assistant.json` |
 | Tests | `tests/test_assistant.py` (22 tests, no network/keys/hardware) |
-| Deploy | [deploy.md](deploy.md): copy to the Pi, hotspot, start on boot |
+| Deploy | [deploy.md](../setup/deploy.md): copy to the Pi, hotspot, start on boot |
 
 ## 1. Pipeline
 
@@ -89,7 +89,7 @@ good night → yawn, wake up → ding). The `sounds` setting switches them off t
 
 ## 3. Brain (`brain.py`)
 
-**Claude** (over plain HTTPS since 20 Nov 2026: `claude_http.py`, the same `client.beta.messages.create` call the `anthropic` SDK had, see [slim-dependencies.md](slim-dependencies.md)):
+**Claude** (over plain HTTPS since 20 Nov 2026: `claude_http.py`, the same `client.beta.messages.create` call the `anthropic` SDK had, see [slim-dependencies.md](../setup/slim-dependencies.md)):
 
 | Setting | Value | Why |
 | --- | --- | --- |
@@ -125,7 +125,7 @@ Wikipedia opensearch + REST summary, Official Joke API, open.er-api.com exchange
 | `groq` | `GROQ_API_KEY` (free tier) | ~0.3–0.6 s, Whisper large-v3-turbo |
 | `openai` | `OPENAI_API_KEY` | ~1 s, whisper-1 |
 | `local` | `pip install pywhispercpp` (whisper.cpp, since 20 Nov 2026; faster-whisper still works if that's what is installed) | tiny.en, 8-bit (`tiny.en-q8_0`, 44 MB, downloaded once into `models/whisper/`). Not yet timed on the Pi; faster-whisper took ~1–2 s |
-| `windows` | Windows 10/11 (laptop simulation only, 20 Nov 2026) | ~2–3 s, offline `System.Speech` dictation via PowerShell; tried last, also allowed in strict `local`. See [sim-console.md](sim-console.md) |
+| `windows` | Windows 10/11 (laptop simulation only, 20 Nov 2026) | ~2–3 s, offline `System.Speech` dictation via PowerShell; tried last, also allowed in strict `local`. See [sim-console.md](../testing/sim-console.md) |
 
 `auto` tries them in that order and falls back to the next one on an error. A clip under 0.3 s, over 30 s, or
 **quieter than −50 dBFS** peak is rejected *before* any API call ("I didn't hear anything. Is the microphone muted?").
@@ -222,9 +222,7 @@ detector) stops updates. On resume, odometry re-anchors instead of integrating t
   didn't hear anything", no STT backend → spoken explanation, `speech.wav` (Windows SAPI + chipmunk), `/remote`,
   HTTPS on 8766, simulated lift (map paused → put down → `map_resets 1`, epoch 1), find my phone (12-heading scan,
   6.8 dB spread, arrived after 1 hop, final heading 212° vs. the true 210° bearing to the phone).
-- **Not run with a real API key, and not on the Pi** (espeak-ng/aplay, BlueZ, arecord, NetworkManager). On this
-  Windows laptop, Smart App Control blocked the SDK's `jiter` DLL the first time. Since 20 Nov 2026 there is no SDK
-  (`claude_http.py` is standard library only), so this can't happen any more.
+- The Claude client is standard library only (`claude_http.py`, since 20 Nov 2026), so no SDK DLLs are needed on Windows.
 
 ## 10. Troubleshooting
 
@@ -241,7 +239,7 @@ detector) stops updates. On resume, odometry re-anchors instead of integrating t
 ## Navigation command
 
 `navigate` takes `from_object` and `to_object` instead of an amount ("go from the cup to the bottle"). It works with
-Claude and with the offline brain. See [`navigation.md`](navigation.md).
+Claude and with the offline brain. See [`navigation.md`](../software/navigation.md).
 
 ## Keeping API use low
 

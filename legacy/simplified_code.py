@@ -123,7 +123,7 @@ the speaker for now). The microphone needs the https dashboard (https://<pi-addr
 Dashboard: http://<pi-address>:8080  - camera, obstacle map, sensors, buttons, OLED mirror.
 OLED: 128x64 SSD1306 on I2C bus 1 at 0x3C (luma.oled + Pillow). At start it shows the dashboard address.
 Pins: built in (the PINS block below; the same numbers as run_prototype/robot_config.py, which is no longer read; this file
-runs on its own).  Design notes: docs/simplified-code.md
+runs on its own).  Design notes: docs/software/simplified-code.md
 """
 
 from __future__ import annotations

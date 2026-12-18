@@ -5,6 +5,6 @@
 #                                             microphones need https://<pi>:8443 (accept the warning once)
 #   scripts/assistant.sh --sim                anywhere: simulated robot, desk, camera and phone
 #   scripts/assistant.sh --camera none        no camera
-# API keys: copy secrets.env.example to secrets.env and fill it in. Docs: docs/assistant.md
+# API keys: copy secrets.env.example to secrets.env and fill it in. Docs: docs/features/assistant.md
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 exec "$PY" -m deskbot assistant --lan "$@"

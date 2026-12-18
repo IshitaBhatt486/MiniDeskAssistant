@@ -3,7 +3,7 @@ Phone notifications: receive them, decide which are important, and queue those t
 
 How they arrive: the phone posts each notification to the robot over Wi-Fi (POST /api/notify, JSON, with a
 token). On Android an automation app (MacroDroid, Tasker, Automate) does it with a "notification received"
-trigger and an "HTTP request" action; setup in docs/buddy.md. The body is flexible, so most apps' variable
+trigger and an "HTTP request" action; setup in docs/features/buddy.md. The body is flexible, so most apps' variable
 names work:
 
     {"token": "...", "app": "WhatsApp", "title": "Mom", "text": "Call me when you're free",

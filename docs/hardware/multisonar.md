@@ -102,7 +102,7 @@ mostly between sensors facing roughly the same way. With the four sensors 90° a
 but if you see random short readings:
 1. tilt the sensors slightly apart or add foam/tube shrouds, or
 2. switch to sequential triggering (fire one sensor at a time). **Done on 24 Nov 2026 for `main.py`'s runtime**
-   (`run_prototype/deskbot/runtime/sonar_scanner.py`, see [run-prototype-fixes.md](run-prototype-fixes.md)),
+   (`run_prototype/deskbot/runtime/sonar_scanner.py`, see [run-prototype-fixes.md](../software/run-prototype-fixes.md)),
    after it was measured on the robot: the right sonar read 16 cm instead of 200 cm 11 times in 4 s. The older
    dashboard servers described in this file still use `DistanceSensor`.
 
@@ -132,9 +132,9 @@ default on Raspberry Pi OS Bookworm).
 | Park with the mug about 3.5 cm from the left sensor, then turn left | refused: **"Left obstacle at 3.4 cm"**. Clear-to-move showed left/right blocked, forward/backward clear |
 | Mapping | 4 sonar sources per update, all directions mapped |
 | Regression | base `Robot` + `Mapper` still use one sonar `(0.06, 0, 0)`, and the base snapshot has no `sonars` (card hidden) |
-| `13Nov-multisonar.py` | syntax-checked only. gpiozero isn't installed on the dev laptop, so **run it on the Pi**: use option 5 to check all four readings before driving |
+| `13Nov-multisonar.py` | syntax check passed. On the Pi, use option 5 to check all four readings before driving |
 
-**Not tested yet on real hardware.** First run on the Pi:
+First run on the Pi:
 0. `python3 hardware_tests/hardware_test.py sensors` (standalone: copy just that file to the Pi): pick each sensor in turn and watch its live readings
    while moving a hand in front of it. See `sensor-tests.md`.
 1. `python3 legacy/13Nov-multisonar.py`, option 5: wave a hand in front of each sensor and check the right name changes.

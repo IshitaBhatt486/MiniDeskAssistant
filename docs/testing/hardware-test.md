@@ -65,7 +65,7 @@ gpiozero (`DistanceSensor`, `max_distance` 2 m, `queue_len` 1, or `DigitalInputD
 by number, by full name (`front IR`) or by the first word (`left`).
 
 ### camera
-The old `test_camera.py` (see [camera.md](camera.md)): picamera2 at 640×480 `RGB888` (really BGR, flipped in
+The old `test_camera.py` (see [camera.md](../hardware/camera.md)): picamera2 at 640×480 `RGB888` (really BGR, flipped in
 `grab()`), 1 s settle, then the image drawn in the terminal. Colour mode packs two pixels per cell with `▀`
 (foreground = top pixel, background = bottom pixel, 24-bit ANSI). ASCII mode maps luminance
 (0.299 R + 0.587 G + 0.114 B) onto `" .:-=+*#%@"`. `render()` is also what `deskbot/checks/sensors.py`
@@ -73,7 +73,7 @@ The old `test_camera.py` (see [camera.md](camera.md)): picamera2 at 640×480 `RG
 `deskbot/__init__.py` already puts `hardware_tests/` on `sys.path`.
 
 ### mic
-The old `test_microphone.py` (see [microphone.md](microphone.md)): capture devices from `arecord -l`; a level meter
+The old `test_microphone.py` (see [microphone.md](../hardware/microphone.md)): capture devices from `arecord -l`; a level meter
 that reads 50 ms chunks of 16 kHz S16_LE from `arecord`, computes RMS in dBFS and draws −60..0 dBFS as a bar
 (`CLIPPING` at |sample| ≥ 32700; < 6 dB between quietest and loudest = probably not connected); or record 5 s
 to `mic_test.wav` and play it back with `aplay`.
@@ -106,7 +106,7 @@ nothing was touched. The devices are now closed on exit, so you can run the test
 - Run by hand on Windows: menu, `touch` (gpiozero missing), `oled` (`/dev/i2c-1` missing), `mic` (no arecord),
   unknown name. Copied alone to an empty folder: it reports `built-in copy (robot_config.py not found)`.
 
-**Not run on the Pi yet.** Do this on the robot: each of the five tests once from the menu.
+On the robot, run each of the five tests once from the menu.
 
 ## Quick OLED text: `tools/oled_print.py` (21 Nov 2026)
 

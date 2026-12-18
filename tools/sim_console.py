@@ -27,7 +27,7 @@ At the prompt (anything not starting with ':' is typed to the robot, like the da
     :help  :quit
 
 Several commands can go on one line, separated by ';'. Needs only the standard library (the server needs the
-project's packages). Details: docs/sim-console.md
+project's packages). Details: docs/testing/sim-console.md
 """
 
 from __future__ import annotations

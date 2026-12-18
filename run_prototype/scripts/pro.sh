@@ -5,6 +5,6 @@
 # Listens on the network.
 #   scripts/pro.sh              on the Pi: http://<pi>:8000
 #   scripts/pro.sh --sim        anywhere: simulated robot, desk, camera, phone, touch pads and IMU events
-# Docs: docs/pro.md
+# Docs: docs/features/pro.md
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 exec "$PY" main.py pro --lan "$@"

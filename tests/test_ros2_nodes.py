@@ -1,4 +1,4 @@
-"""The ROS 2 nodes of ros2_ws in simulation, on the stand-in rclpy of fake_ros.py. See docs/ros2.md.
+"""The ROS 2 nodes of ros2_ws in simulation, on the stand-in rclpy of fake_ros.py. See docs/software/ros2.md.
 
     python -m unittest tests.test_ros2_nodes -v        (about a minute)
 
@@ -231,7 +231,7 @@ class TestMapAndTrips(NodesCase):
 
     def test_go_home(self):
         """Only from the start itself: plan_path of simplified_code.py finds no path home from anywhere else, in the
-        one-file program too (docs/ros2.md, "Known limits")."""
+        one-file program too (docs/software/ros2.md, "Known limits")."""
         self.assertTrue(command("go home").reply.startswith("Going"))
         self.assertTrue(idle())
         self.assertTrue(NODES["navigator"].robot.nav.info()["result"].startswith("arrived"),

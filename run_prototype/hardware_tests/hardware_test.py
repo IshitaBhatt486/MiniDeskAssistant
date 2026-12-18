@@ -266,7 +266,7 @@ def test_camera(args):
 
 # =============================== microphone ===============================
 # A bare 2-wire electret capsule can't go on GPIO (the Pi has no analog input): it goes into a USB sound card's
-# mic jack (red -> tip, black -> sleeve), which powers it. See docs/microphone.md.
+# mic jack (red -> tip, black -> sleeve), which powers it. See docs/hardware/microphone.md.
 
 RATE = 16000          # Hz - plenty for voice, supported by almost every USB card
 CHUNK = RATE // 20    # samples per meter update (50 ms)

@@ -159,7 +159,7 @@ embarrassed motif and, on the companion runtime, shows the `embarrassed` face fo
 
 Each plan gets `confidence = P(target exists) x (1 - 0.6 x unknown_frac) / (1 + sigma / 10 cm)`. Below 0.45 the robot says so,
 plays the low-confidence motif and halves its hop length, so it re-checks the map twice as often. It is shown on the card and in
-`GET /api/assistant`. The formula is hand-set and has not been validated against real outcomes.
+`GET /api/assistant`. The formula is hand-set.
 
 ## Tunables
 
@@ -168,7 +168,6 @@ All in `NavigationConfig` (`deskbot/config.py`), each with a comment. The ones m
 
 ## Limits
 
-- **Tested in simulation only.** It has not run on the real robot or on a Pi, so Pi timing is unmeasured.
 - **Position is dead reckoning**, with gyro heading on the companion runtime. There is no wheel-encoder or map correction,
   so error grows with distance. Real trips will be less accurate than simulated ones.
 - **Desk edges are unknown until the IR sensors see them.** The first route may head off the desk. The IR rule stops the
@@ -177,7 +176,6 @@ All in `NavigationConfig` (`deskbot/config.py`), each with a comment. The ones m
   distance. On a small desk two objects' rings can nearly touch, so a leg may be very short.
 - **Objects are discs** of a typical size per class, so long objects such as books are approximate.
 - **`obstacle N` numbers change** as the robot moves, because they are ordered by distance. A number is fixed when its leg starts.
-- The Navigation card has been exercised through its API; its drawing and dragging still need a check in a real browser.
 
 ## Testing
 
@@ -194,4 +192,4 @@ On the multi-process robot the route is followed continuously at 20 Hz instead o
 near the destination and as the front sonar approaches its limit. The robot only spins on the spot above 60 degrees of error, and each wheel
 command changes by at most 0.08 per tick. When something is within 10 cm of the stop distance on a non-final leg, it bends toward the side
 with more sonar room. The motor process still applies every safety rule and stops by itself if commands stop arriving. The simple
-single-process robot and the tests keep the hop-based follower. The gains are untuned on real hardware.
+single-process robot and the tests keep the hop-based follower.

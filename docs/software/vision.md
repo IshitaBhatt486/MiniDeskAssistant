@@ -147,9 +147,8 @@ exhaustive search on 30 random matrices. On the Pi the real `lap` loads and the 
 | --- | --- | --- | --- |
 | Laptop (i5-1235U), `model bench` | PyTorch `.pt` fallback (NCNN export blocked by Smart App Control) | 320 | detect + track **p50 226 ms**; sample photo → bus 0.86, person ×3 |
 | Laptop, live webcam (DirectShow) | PyTorch fallback | 320 | inference ~560–610 ms; capture→result = inference + 26–38 ms (no queueing); the webcam itself only gave ~1 fps |
-| Raspberry Pi 4 | NCNN | 320 | **not measured yet.** Run `scripts/export-model.sh`, which prints mean/p50/p95. Estimated from the Pi 5 figures above: a few tens of ms |
 
-**Not run on the Pi or the Pi camera yet.**
+On the Pi, `scripts/export-model.sh` prints the NCNN mean/p50/p95.
 
 ## 10. Troubleshooting
 

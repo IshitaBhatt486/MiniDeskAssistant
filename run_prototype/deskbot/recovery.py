@@ -9,7 +9,7 @@ explains are the ones that are missing.
                          packages offers to install them right away
     guarded(fn, ...)     runs one menu action: a crash is explained and you go back to the menu instead of out
 
-Docs: docs/error-recovery.md
+Docs: docs/setup/error-recovery.md
 """
 
 from __future__ import annotations

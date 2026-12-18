@@ -17,7 +17,7 @@ Extra routes on top of the full robot's (POSTs need Content-Type: application/js
     POST /api/pro/motion/test         {"event": "knock"|"double_knock"|"bump"|"shake"|"tipped"|"righted"|"drop"}
 Voice settings (pitch, speed, voice, style, volume) go through the existing POST /api/assistant/settings.
 
-Design: docs/pro.md
+Design: docs/features/pro.md
 """
 
 from __future__ import annotations

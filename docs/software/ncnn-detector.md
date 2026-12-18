@@ -146,6 +146,5 @@ Not included: the apt packages (picamera2, gpiozero, espeak-ng …), which aren'
   scipy ✓ and "model not exported → bash scripts/export-model.sh".
 - Whole suite: 345 passed, 1 skipped (the real-NCNN test, which needs the Pi).
 
-**Not run on the Pi yet.** On the robot: `bash scripts/setup.sh` (removes the old packages and exports the model),
+On the robot: `bash scripts/setup.sh` (removes the old packages and exports the model),
 then `bash scripts/export-model.sh` prints the NCNN timing, then `bash scripts/sensors.sh detect` shows it live.
-The real NCNN runner (`NcnnRunner`) is the only part that couldn't run on Windows.

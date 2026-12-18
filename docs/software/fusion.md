@@ -241,7 +241,7 @@ before ([mapping.md §2](mapping.md)).
   p ≈ 0.5, variance growth, unlocalised refresh.
 - Dashboard rendered in headless Edge: all three maps, the object list, legend and camera card.
 
-**Not run on the real robot yet.** Calibrate the camera mount and odometry first.
+On the robot, calibrate the camera mount and odometry first.
 
 ## Reflections and glass
 

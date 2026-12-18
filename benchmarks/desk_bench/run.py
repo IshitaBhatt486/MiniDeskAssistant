@@ -299,7 +299,7 @@ def write_report(results, log=print):
             lines.append(f"| {s['condition']} | {s['every']} | {_f(s['found'], True)} | {_n(s['id_switches'])} | {_n(s['ids'])} | "
                          f"{_f(s['longest'], True)} | {_f(s['jitter'])} | {_f(s['agreement'], True) if s['every'] != 1 else 'ref'} | {_n(s['cpu_ms_per_frame'])} |")
         lines.append("")
-    lines += ["Metric definitions: docs/benchmark.md", ""]
+    lines += ["Metric definitions: docs/testing/benchmark.md", ""]
     (folder / "report.md").write_text("\n".join(lines), encoding="utf-8")
     log(f"Report: {folder / 'report.md'}")
     return folder

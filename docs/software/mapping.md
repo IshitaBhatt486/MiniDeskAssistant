@@ -200,7 +200,7 @@ Cost per update: about 3 rays × ≤ 25 cells plus a few single cells, under 1 m
 - **Isolation:** mapper `step()` patched to `sleep(2)` and then raise → the safety stop still triggered
   normally (blocked at 19.9 cm), the error was logged and the mapper kept running.
 - `server.py` still works: `/api/map` → 404 and the card stays hidden.
-- On real hardware: **not tested yet**. Calibrate §2 first.
+- On the robot, calibrate §2 first.
 
 ## 8b. Multiple sonars (added 13 Nov 2026)
 

@@ -30,7 +30,7 @@ Reflections and transparent barriers (glass, acrylic, mirrors):
       reported as "unrecognised" (wall, glass, or an object YOLO can't name). They stay obstacles in
       the heatmap: sonar evidence is not overruled by the camera's silence.
 
-Full design: docs/fusion.md
+Full design: docs/software/fusion.md
 """
 
 from __future__ import annotations

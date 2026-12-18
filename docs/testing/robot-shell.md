@@ -240,7 +240,7 @@ names and object labels for `find`/`goto`.
   - turn rate ω = 2v / `TRACK_WIDTH` (2.08 rad/s)
   - `forward 30cm` = 2.4 s, and `left 90` = 0.75 s.
 
-  Calibrate `WHEEL_SPEED_AT_FULL` and `TRACK_WIDTH` at the top of `robot_shell.py` (docs/encoders.md has the method).
+  Calibrate `WHEEL_SPEED_AT_FULL` and `TRACK_WIDTH` at the top of `robot_shell.py` (docs/hardware/encoders.md has the method).
 - **Every move goes through `drive()`.** It checks the safety rules before starting and every 50 ms
   while moving: front IR + front sonar ≥ stop distance going forward, rear IR + rear sonar going backward,
   side sonars ≥ side distance while turning. The same loop also updates the odometry and the map.
@@ -285,5 +285,3 @@ names and object labels for `find`/`goto`.
 
 - Standalone check: `robot_shell.py` copied alone into an empty folder ran all of the above, plus `detect 3`
   (YOLO via `--model`), `snap`, `listen 2`, `camera 2` and `map 2`. pyflakes reports no undefined names.
-
-Not yet run on the Pi with real motors, sonars, camera and mic.

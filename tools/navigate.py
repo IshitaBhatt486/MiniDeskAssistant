@@ -8,7 +8,7 @@ Go from one obstacle to another, choosing the path planner to suit the desk (18 
     python tools/navigate.py --from cup --to bottle --url http://localhost:8000      ask a running robot (real or simulated)
 
 The simulated run saves a picture and a JSON report in outputs/navigation/.
-Normally you just ask the robot: "go from the cup to the bottle". Design: docs/navigation.md
+Normally you just ask the robot: "go from the cup to the bottle". Design: docs/software/navigation.md
 """
 
 from __future__ import annotations

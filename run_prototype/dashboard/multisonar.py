@@ -7,7 +7,7 @@ Extends the existing classes without changing them:
 * MultiSonarRobot   - extra safety rules (rear sonar for reversing, side sonars for turns)
 * MultiSonarMapper  - feeds all four beams into the occupancy grid
 
-Design notes: docs/multisonar.md
+Design notes: docs/hardware/multisonar.md
 """
 
 from __future__ import annotations

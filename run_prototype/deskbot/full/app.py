@@ -24,7 +24,7 @@ Extra routes on top of the hub's (all POSTs need Content-Type: application/json 
     POST /api/full/guard                   {"arm": true} | {"pin", "disarm": true} | {"pin", "photo": name} | {"pin", "delete_photos": true}
     POST /api/full/telegram                {"pin", "pair": true} | {"pin", "unpair": true} | {"test": true}
 
-Design: docs/full.md · running without the internet: docs/local-only.md
+Design: docs/features/full.md · running without the internet: docs/setup/local-only.md
 """
 
 from __future__ import annotations

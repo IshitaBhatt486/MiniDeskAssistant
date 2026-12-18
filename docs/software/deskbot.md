@@ -14,8 +14,8 @@ safety and simulator classes instead of copying them.
 | What | Script (one command) | Same via Python |
 | --- | --- | --- |
 | Install everything (once) | `scripts/setup.sh` (`--no-assistant` skips the voice parts) | |
-| **Voice assistant + remote + presence** (17 Nov) | `scripts/assistant.sh` (`--sim` anywhere) | `python -m deskbot assistant` ([assistant.md](assistant.md)) |
-| Copy to the Pi / hotspot / start on boot | `tools/deploy.sh`, `scripts/hotspot.sh`, `scripts/install-service.sh` | ([deploy.md](deploy.md)) |
+| **Voice assistant + remote + presence** (17 Nov) | `scripts/assistant.sh` (`--sim` anywhere) | `python -m deskbot assistant` ([assistant.md](../features/assistant.md)) |
+| Copy to the Pi / hotspot / start on boot | `tools/deploy.sh`, `scripts/hotspot.sh`, `scripts/install-service.sh` | ([deploy.md](../setup/deploy.md)) |
 | **Start the whole app** on the robot | `scripts/start.sh` (`--lan` for phone/laptop access) | `python -m deskbot run` |
 | Start in simulation (any computer) | `scripts/sim.sh` (`--camera webcam` for real YOLO on a webcam) | `python -m deskbot run --sim` |
 | **Run all tests** | `tools/run_tests.sh` (`-v` for names) | `python -m deskbot test` |
@@ -24,7 +24,7 @@ safety and simulator classes instead of copying them.
 | System check | `scripts/doctor.sh` | `python -m deskbot doctor` |
 | Interactive menu for all of it | `scripts/deskbot.sh` | `python -m deskbot` |
 | Wiring + camera mount | `scripts/deskbot.sh pins` | `python -m deskbot pins` |
-| **Benchmark** (lighting, tracking, latency) | `tools/run_benchmarks.sh [download\|images\|video\|system]` | `python -m deskbot bench …` ([benchmark.md](benchmark.md)) |
+| **Benchmark** (lighting, tracking, latency) | `tools/run_benchmarks.sh [download\|images\|video\|system]` | `python -m deskbot bench …` ([benchmark.md](../testing/benchmark.md)) |
 | Allow real-time priority (once, Pi) | `scripts/enable-realtime.sh` | |
 
 Run the scripts with `bash scripts/start.sh`, or make them executable once with `chmod +x scripts/*.sh`.

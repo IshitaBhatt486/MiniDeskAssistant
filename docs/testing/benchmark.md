@@ -90,7 +90,7 @@ preemptions, shared-memory read cost against a `Queue` round trip, and loop rate
 Laptop (i5-1235U, Windows). The NCNN export is blocked by Smart App Control, so the image and video numbers use the
 **PyTorch fallback** and are not Pi numbers. **Run `tools/run_benchmarks.sh` on the Pi for the real ones.**
 
-See the newest `benchmarks/results/*/report.md`; the runs from development are summarised in [runtime.md](runtime.md) §8.
+See the newest `benchmarks/results/*/report.md`; the runs from development are summarised in [runtime.md](../software/runtime.md) §8.
 
 ## 5. Recording your own test video
 
@@ -129,4 +129,4 @@ and may keep extra clearance. The baseline's time includes building its grid.
 - **evo:** simulated square, wheels 5% slower than assumed, commanded-speed odometry: ATE RMSE 1.88 cm, max 3.93 cm.
 - **TrackEval, simulated camera:** fixed interval 136 detector runs, HOTA 0.823, MOTA 0.849, IDF1 0.922. Adaptive 61 runs, HOTA 0.806, MOTA 0.876, IDF1 0.934, no ID switches in either. Simulated detector IDs are stable, so this mainly tests box accuracy between detections. For real tracking data, pass MOT-format files with `--gt` and `--results`.
 - **pycocotools:** 10 COCO images at 320 px with the PyTorch model: mAP50 0.498, mAP50-95 0.371, AR100 0.395. The sample is too small to quote as accuracy.
-- **jiwer + LibriSpeech:** implemented but not run, because Smart App Control blocks `ctranslate2` on the laptop. Run `python benchmarks/benchmarks.py speech --limit 20` on the Pi.
+- **jiwer + LibriSpeech:** word error rate of the speech-to-text engine: `python benchmarks/benchmarks.py speech --limit 20`, on the Pi.

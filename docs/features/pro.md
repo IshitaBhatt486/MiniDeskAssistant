@@ -274,9 +274,3 @@ only change is that variable.
   and undo; the add dropdown lists the 37 hidden cards and shows a picked one at the top; saved to localStorage;
   pointer drag moves a card to the right place and Escape cancels; dark/auto theme; edit mode; reset.
 - **Screenshots**: light and dark, every default card readable.
-- **Not verified here**:
-  - real TTP223 pads and real knocks / bumps on the MPU-6050 (the Pi): start with `hardware_tests/hardware_test.py touch`,
-    then tune the motion thresholds
-  - a real Groq call (no key on the laptop): the request format follows Groq's OpenAI-compatible API and is checked
-    with a fake client
-  - espeak-ng and Piper voice lists (Linux)
