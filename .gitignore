@@ -21,10 +21,11 @@ robot_shell_settings*.json
 data/
 secrets.env
 .env
-# legacy/: old scripts stay local; only the one-file simplified program is tracked (24 Nov 2026).
+# legacy/: old scripts stay local; only the one-file simplified program and its calibration script are tracked.
 # Its runtime files (tls/ certificate + key, *.json data, photos/, errors.log, backups) stay ignored.
 legacy/*
 !legacy/simplified_code.py
+!legacy/calibrate.py
 
 # ROS 2 build output
 ros2_ws/build/
@@ -33,3 +34,8 @@ ros2_ws/log/
 
 # private presentation notes
 internal-docs/
+
+# project reports and build roadmaps stay local
+docs/report/
+media/report/
+*roadmap*.docx
