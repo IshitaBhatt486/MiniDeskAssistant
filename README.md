@@ -8,7 +8,31 @@
 # Desk Assistant Robot
 
 A Raspberry Pi 4 differential-drive desk robot with sonars, edge sensors, wheel encoders, a camera, an IMU, an OLED face, a voice
-assistant and a web dashboard. **`run_prototype/main.py`** runs all of it. The original terminal script is kept in `legacy/`.
+assistant and a web dashboard. **`run_prototype/main.py`** runs all of it, without ROS 2. A
+[ROS 2 version](#two-versions-without-ros-2-and-with-ros-2) is in `ros2_ws/`, and the original terminal script is kept in `legacy/`.
+
+## Two versions: without ROS 2 and with ROS 2
+
+The robot can be run in two ways. **The version without ROS 2 is the better choice for using the robot; the ROS 2 version is
+the better choice for robotics development.** Both drive the same hardware.
+
+| | Without ROS 2 | With ROS 2 |
+|---|---|---|
+| **Where** | `run_prototype/main.py` (every feature), or `legacy/simplified_code.py` (one file) | `ros2_ws/` (ten nodes, built on `simplified_code.py`) |
+| **Start it** | `cd run_prototype`, then `python main.py start --lan` | `ros2 launch deskbot_ros deskbot.launch.py` |
+| **Needs** | Python on Raspberry Pi OS | ROS 2 Jazzy on Ubuntu 24.04, or Docker on Raspberry Pi OS |
+| **Features** | The most: `main.py full` adds the wake word, routines, smart home, Telegram and more | Those of `simplified_code.py`: driving, map, trips, detection, OLED, assistant, dashboard |
+| **Other programs connect through** | The web dashboard and its HTTP API | Standard topics, services and actions (`/cmd_vel`, `/odom`, `/map`, `/deskbot/go_to`, ...) |
+| **If one part crashes** | Depends on the program | The launch file restarts that node; `base`, which holds the safety stops, keeps running |
+| **Load on the Pi** | Lower | Higher: each node is its own Python process |
+
+| Better for | Version |
+|---|---|
+| Everyday use, demos, the voice assistant, the simplest setup, a Pi with little memory | **Without ROS 2** |
+| RViz, recording with rosbag, keyboard teleop, adding your own nodes, learning ROS 2 | **With ROS 2** |
+
+The ROS 2 version uses the same driving, detection and safety code as `simplified_code.py`, so it does not drive or detect more
+accurately. Run only one version at a time: they use the same GPIO pins. Details: [ROS 2 version](#ros-2-version).
 
 ## Repository layout
 
