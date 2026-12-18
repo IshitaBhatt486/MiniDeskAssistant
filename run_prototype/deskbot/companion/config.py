@@ -1,5 +1,5 @@
 """
-Every tunable of the companion runtime. Explanations: docs/companion.md
+Every tunable of the companion runtime. Explanations: docs/features/companion.md
 
 Override any value without editing code by creating data/companion.json, for example:
 

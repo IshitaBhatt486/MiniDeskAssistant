@@ -17,7 +17,7 @@ New HTTP routes on top of deskbot/web/server.py's FusionHandler:
     POST /api/behaviour   {"face_user": true|false}
     POST /api/sim/shuffle {"label": "Mug"|"User"} (simulation)
 
-Design: docs/runtime.md
+Design: docs/software/runtime.md
 """
 
 from __future__ import annotations

@@ -54,7 +54,7 @@ I2C = {
 }
 
 # ---------------- WHEEL ENCODERS ----------------
-# Quadrature encoders, 3.3 V logic - see docs/encoders.md. Read by the sensor process.
+# Quadrature encoders, 3.3 V logic - see docs/hardware/encoders.md. Read by the sensor process.
 
 ENCODERS = {
     "left_a": 5,    # physical pin 29
@@ -67,7 +67,7 @@ ENCODERS = {
 # VCC -> 3.3 V (pin 1 or 17; NOT 5 V: the I/O output would then be 5 V), GND -> GND, I/O -> the pin below.
 # Default TTP223 jumpers (A and B open): momentary, output HIGH while touched. Read by deskbot/pro/touch.py.
 # GPIO 14 is UART TX: the serial console must be off (scripts/setup.sh does it: raspi-config nonint do_serial_cons 1).
-# Pin-saving alternatives (diode-OR on one pin, PCF8574 on the I2C bus): docs/pro.md.
+# Pin-saving alternatives (diode-OR on one pin, PCF8574 on the I2C bus): docs/features/pro.md.
 
 TOUCH = {
     "top": 7,       # physical pin 26 (SPI CE1, SPI is off)

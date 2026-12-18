@@ -14,7 +14,7 @@ queue here. Any browser with the dashboard open (or /speaker) asks for new clips
 Where sound goes is the assistant setting `speaker_output`: laptop (default for now) | robot | both.
 The environment variable DESKBOT_SPEAKER (same values) overrides it, e.g. once the speaker is wired.
 
-Docs: docs/laptop-speaker.md
+Docs: docs/setup/laptop-speaker.md
 """
 
 from __future__ import annotations

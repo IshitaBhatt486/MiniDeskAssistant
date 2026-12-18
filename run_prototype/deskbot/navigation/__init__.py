@@ -7,7 +7,7 @@ Obstacle-to-obstacle navigation: "go from the cup to the bottle".
     navigator.py  finds the named obstacles, follows the route, replans when the world disagrees
     scenes.py     synthetic maps for the tests and `navigate.py --compare`
 
-Design and every constant: docs/navigation.md
+Design and every constant: docs/software/navigation.md
 """
 
 from .navigator import Navigator

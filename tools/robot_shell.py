@@ -18,7 +18,7 @@ and returns to the prompt; Ctrl+D or `quit` exits.
 
 STANDALONE: no other project file is needed - copy just this file to the Pi. Pins, geometry and calibration
 are copied in below (same values as robot_config.py / test_e2e.py): update them after rewiring.
-Details: docs/robot-shell.md
+Details: docs/testing/robot-shell.md
 """
 
 from __future__ import annotations

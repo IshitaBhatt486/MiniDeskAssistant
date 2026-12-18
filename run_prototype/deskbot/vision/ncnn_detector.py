@@ -2,7 +2,7 @@
 YOLO26n on NCNN directly, with ByteTrack in numpy (20 Nov 2026). No PyTorch, no Ultralytics.
 
 Needs only ncnn, numpy and OpenCV (resize); track matching is numpy too. It does what Ultralytics did around the same
-NCNN network, step by step (details and measurements: docs/ncnn-detector.md):
+NCNN network, step by step (details and measurements: docs/software/ncnn-detector.md):
 
   1. letterbox   resize the BGR frame to fit imgsz x imgsz keeping its shape (cv2.INTER_LINEAR), pad the rest
                  with grey 114, image centred; BGR -> RGB, HWC -> CHW, 0..1 floats

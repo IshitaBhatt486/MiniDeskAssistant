@@ -1,0 +1,10 @@
+# One move, checked by every safety rule. Give seconds, or distance_m (forward/backward), or angle_deg (left/right).
+string direction
+float64 seconds
+float64 distance_m
+float64 angle_deg
+string label
+---
+bool accepted
+string reply
+uint64 state_seq

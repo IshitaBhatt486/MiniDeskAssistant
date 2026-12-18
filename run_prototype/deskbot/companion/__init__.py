@@ -19,5 +19,5 @@ The companion runtime (18 Nov 2026): the assistant robot + a body that senses an
     app.py          ties it together; dashboard routes
     cli.py          the single entry point behind main.py
 
-Design and every constant: docs/companion.md
+Design and every constant: docs/features/companion.md
 """

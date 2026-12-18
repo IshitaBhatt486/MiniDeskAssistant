@@ -1,4 +1,4 @@
-"""Benchmarks: detection under lighting conditions (COCO), tracking on video (Objectron), runtime latency. See docs/benchmark.md."""
+"""Benchmarks: detection under lighting conditions (COCO), tracking on video (Objectron), runtime latency. See docs/testing/benchmark.md."""
 
 from pathlib import Path
 

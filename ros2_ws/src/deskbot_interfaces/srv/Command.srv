@@ -1,0 +1,7 @@
+# One command line, the same words as the robot> prompt of simplified_code.py ("forward 30cm", "go to the cup").
+string text
+string source               # "" or "user" = a person; "assistant", "nav", "face", "internal" do not cancel trips
+---
+string reply
+string node                 # the node that ran it
+uint64 state_seq            # the first state message of that node that includes the effect

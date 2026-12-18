@@ -9,7 +9,7 @@ It only *reads* two things the Robot publishes:
                                 starts and once when it ends
 
 From these it dead-reckons a pose and updates a log-odds grid. The full design
-is in docs/mapping.md.
+is in docs/software/mapping.md.
 """
 
 from __future__ import annotations

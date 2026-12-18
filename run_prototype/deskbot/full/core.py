@@ -15,7 +15,7 @@ Two background loops:
 Switches (features.py) are checked where each feature acts, so switching one off takes effect at once:
 the Claude tools of a switched-off feature answer "switched off", its sentences fall through, its loop idles.
 
-Security rules here (docs/full.md, section Security):
+Security rules here (docs/features/full.md, section Security):
     - voice "learn my face" only when no owner is enrolled yet, or the owner is recognised right now, and never
       while guarding; voice "stop guarding" only with the owner recognised or the passphrase in the sentence
     - a routine's guard step can arm, but disarms only with the owner recognised

@@ -5,7 +5,7 @@ Pins are NOT here - they stay in robot_config.py. Robot geometry/odometry calibr
 dead-reckoning stays in dashboard/mapping.py (WHEEL_SPEED_AT_FULL, TRACK_WIDTH) so the old mapper
 and the new one agree. Ultrasonic mounting positions stay in dashboard/multisonar.py (MOUNTS).
 
-Explanations of every value: docs/vision.md and docs/fusion.md
+Explanations of every value: docs/software/vision.md and docs/software/fusion.md
 """
 
 from __future__ import annotations
@@ -105,7 +105,7 @@ class MappingConfig:
     # heatmap
     heat_object_weight: float = 1.0          # how strongly semantic objects add to the fused heatmap
 
-    # reflections and transparent barriers (docs/fusion.md section "Reflections and glass")
+    # reflections and transparent barriers (docs/software/fusion.md section "Reflections and glass")
     l_free_no_echo: float = -0.10            # beam with NO echo: weak free evidence (could be a missed/specular echo)
     jump_confirm_m: float = 0.15             # a reading this much LONGER than the last accepted one...
     jump_confirm_n: int = 2                  # ...is only accepted after this many consecutive agreeing readings
@@ -119,7 +119,7 @@ class MappingConfig:
 
 @dataclass
 class RuntimeConfig:
-    """Multi-process runtime (deskbot/runtime/, docs/runtime.md).
+    """Multi-process runtime (deskbot/runtime/, docs/software/runtime.md).
 
     The Pi 4 has 4 cores; each process is pinned to one. Priority (Linux scheduler):
         motor   core 0  SCHED_FIFO 50 (if allowed, else nice -10 / 0)  sleeps between 20 ms safety checks
@@ -149,7 +149,7 @@ class RuntimeConfig:
 
 @dataclass
 class NavigationConfig:
-    """Obstacle-to-obstacle navigation (deskbot/navigation/, docs/navigation.md)."""
+    """Obstacle-to-obstacle navigation (deskbot/navigation/, docs/software/navigation.md)."""
     # robot body
     robot_radius: float = 0.075            # same as the simulator's body radius
     clearance_margin: float = 0.025        # extra gap kept between the body and anything solid

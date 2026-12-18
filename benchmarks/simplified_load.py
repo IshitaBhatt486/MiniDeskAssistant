@@ -1,4 +1,4 @@
-"""Load benchmark for legacy/simplified_code.py, in simulation (24 Nov 2026, docs/simplified-code.md#performance-24-nov-2026).
+"""Load benchmark for legacy/simplified_code.py, in simulation (24 Nov 2026, docs/software/simplified-code.md#performance-24-nov-2026).
 
     python benchmarks/simplified_load.py [folder with simplified_code.py] [seconds]
 

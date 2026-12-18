@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source srcset="media/art/banner.webp" type="image/webp">
+    <img src="media/art/banner.gif" alt="Hand-drawn animation: the desk robot races a coffee along the desk, its edge sensor slams the brakes at the edge, the coffee flies off and a sleepy person catches it" width="720">
+  </picture>
+</p>
+
 # Desk Assistant Robot
 
 A Raspberry Pi 4 differential-drive desk robot with sonars, edge sensors, wheel encoders, a camera, an IMU, an OLED face, a voice
@@ -9,19 +16,23 @@ assistant and a web dashboard. **`run_prototype/main.py`** runs all of it. The o
 run_prototype/   Holds all the material to test and run; the only folder the Pi needs
 docs/            design notes and build documentation
 tests/           automated tests
-tools/           navigation demo, interactive shell, simulation test console, end-to-end test, test runners
+tools/           navigation demo, interactive shell, simulation test console, end-to-end test, test runners, README art generator
 benchmarks/      open-source benchmark suite, its data and results
 digital_twin/    MATLAB digital twin (runs on a computer, not on the Pi)
 legacy/          earlier scripts, kept working
+ros2_ws/         the same robot as ROS 2 nodes (docs/software/ros2.md)
 ```
 
 **Commands below that start with `python main.py` or `scripts/` run from inside `run_prototype/`.** Commands that start with
 `python tools/`, `python benchmarks/` or `python legacy/` run from the top of the repository. To run the tests:
 `python -m unittest discover -s tests -t .`
 
+The banner above and the repository icon (`media/art/icon.gif`, transparent) are drawn by `python tools/make_readme_art.py`. See
+[`docs/readme-art.md`](docs/readme-art.md).
+
 ## Running it on a Raspberry Pi
 
-Copy only `run_prototype/`. Full steps: [`docs/install-on-raspberry-pi.md`](docs/install-on-raspberry-pi.md).
+Copy only `run_prototype/`. Full steps: [`docs/setup/install-on-raspberry-pi.md`](docs/setup/install-on-raspberry-pi.md).
 
 ```bash
 bash tools/deploy.sh pi@<pi-address> --install
@@ -31,7 +42,7 @@ bash tools/deploy.sh pi@<pi-address> --install
 |---|---|
 | `run_prototype` code | about 1 MB (0.3 MB compressed) |
 | Vision and gesture models | about 14 MB |
-| Python packages | 427 MB on the Pi, measured (was 1.7 GB): MediaPipe 129 MB, OpenCV + ncnn 106 MB, matplotlib 59 MB, numpy 56 MB. See [`docs/slim-dependencies.md`](docs/slim-dependencies.md) |
+| Python packages | 427 MB on the Pi, measured (was 1.7 GB): MediaPipe 129 MB, OpenCV + ncnn 106 MB, matplotlib 59 MB, numpy 56 MB. See [`docs/setup/slim-dependencies.md`](docs/setup/slim-dependencies.md) |
 | Whole repository, without its environment or Git history | about 43 MB, of which 22 MB is benchmark data |
 
 | Pi | Expectation for the full robot |
@@ -43,7 +54,7 @@ bash tools/deploy.sh pi@<pi-address> --install
 
 Use a 32 GB or larger card (16 GB is the minimum), 64-bit Raspberry Pi OS, a good 5 V / 3 A supply separate from the motor supply, and
 cooling. These are estimates: the simulated robot used 333 MB on a laptop, and loading the vision stack took about 360 MB more, before
-speech-to-text. **It has not yet been run on a real Pi.** Check with `python main.py health`, and watch memory with `free -h` and temperature with `vcgencmd measure_temp`.
+speech-to-text. Check with `python main.py health`, and watch memory with `free -h` and temperature with `vcgencmd measure_temp`.
 
 ## Start here: one command for everything
 
@@ -86,7 +97,7 @@ First time on the Pi: `bash scripts/setup.sh`, reboot once so I2C is on, wire th
 | **3D orientation** | Live 3D robot showing roll, pitch and heading; drag to look around it | Body card |
 | **Voice choice** | Chipmunk, Natural, Deep, Robot, Radio or Cave echo, plus default, female or male | Personality & voice card, then **Test voice** |
 | **Health check** | Tests software, sensors, IMU, eyes, camera, detector, gestures, audio, Bluetooth, network and unit tests | `python main.py health` (`--motors` includes short moves). Report in `outputs/health/` |
-| **Digital twin** | MATLAB model with the same control loops and safety rules; compares with real runs or follows the live robot | Open `digital_twin/` in MATLAB and run `run_twin`. See [its README](digital_twin/README.md) |
+| **Digital twin** | MATLAB model of `legacy/simplified_code.py` (reads its constants from the source): 9 scenarios, repeatability and tuning studies, observations in `digital_twin/outputs/`, graphs and GIFs in `media/digital_twin/`. The older PID twin of `run_prototype` is kept | Open `digital_twin/` in MATLAB and run `run_simplified_twin` (older: `run_twin`). See [its README](digital_twin/README.md) and [what the results mean](digital_twin/docs/interpretation.md) |
 | **Voice assistant** | Talk or type; Claude or offline replies; spoken answers | Assistant card or `/remote`. Keys go in `secrets.env` |
 | **Older tools** | Shell, sensor tests, earlier dashboards and scripts | `python main.py shell`, `test-sensors`, `test-camera`, `test-mic`, `e2e`, `drive-basic`, `dashboard-basic`, and more in `--help` |
 
@@ -113,7 +124,7 @@ Both share I2C bus 1. Use 3.3 V.
 Mount the IMU firmly with its X axis forward if you can; calibration corrects tilt and a reversed turn axis. For a
 1.3" SH1106 screen, put `{"oled": {"driver": "sh1106"}}` in `data/companion.json`.
 
-Design details and every constant: [`docs/companion.md`](docs/companion.md).
+Design details and every constant: [`docs/features/companion.md`](docs/features/companion.md).
 
 ## Desk buddy: tasks, reminders, celebrations, phone notifications (`main.py buddy`, 19 Nov 2026)
 
@@ -132,7 +143,7 @@ python main.py buddy --sim       # anywhere          ·   on the Pi: bash script
   read, never sent to the AI and never kept.
 - **Sound effects.** The AI's reply now has a `sound` field (`"none"` or one of 15 effects), played before the speech.
 
-Design, rules and every constant: [`docs/buddy.md`](docs/buddy.md).
+Design, rules and every constant: [`docs/features/buddy.md`](docs/features/buddy.md).
 
 ## Desk hub: ideas, focus mode, Google, Spotify, accounts, costs (`main.py hub`, 19 Nov 2026)
 
@@ -158,7 +169,7 @@ python main.py hub --sim         # anywhere          ·   on the Pi: bash script
   - Disconnect revokes the token at Google.
 - **API costs card** with a daily Claude cap; see the next section.
 
-Setup, security model and every constant: [`docs/hub.md`](docs/hub.md).
+Setup, security model and every constant: [`docs/features/hub.md`](docs/features/hub.md).
 
 ## The full robot: every feature, each switchable (`main.py full`, 19 Nov 2026)
 
@@ -184,8 +195,8 @@ Everything above, plus:
 | **Feature switches** | — | the Features card turns any feature on or off; **Local only** turns off everything that needs the internet |
 
 Guard, faces, Telegram pairing and local-only need `ADMIN_PIN`. A visitor can't stop guard mode or enrol their face
-by voice. Design: [`docs/full.md`](docs/full.md). Running with no internet at all:
-[`docs/local-only.md`](docs/local-only.md).
+by voice. Design: [`docs/features/full.md`](docs/features/full.md). Running with no internet at all:
+[`docs/setup/local-only.md`](docs/setup/local-only.md).
 
 ## The pro robot: your dashboard, headpats, Groq first (`main.py pro`, 20 Nov 2026)
 
@@ -209,7 +220,7 @@ The full robot, plus:
 
 Touch pads: 3× TTP223 on GPIO 7 (top), 8 (left), 14 (right), powered from **3.3 V**. Test them with
 `python3 hardware_tests/hardware_test.py touch`. Design, wiring, thresholds and the pin-saving options:
-[`docs/pro.md`](docs/pro.md).
+[`docs/features/pro.md`](docs/features/pro.md).
 
 ## What it costs to run (APIs)
 
@@ -239,7 +250,7 @@ python tools/sim_console.py --script tools/sim_scenarios/smoke.txt  # one-comman
 At the prompt, type to the robot (`turn left 90`), talk to it with the PC's synthetic voice (`:voice do a dance`) or
 your own microphone (`:mic 4`), run any `main.py` command (`:cli help guard`), and trigger the simulated robot's
 events (`:lift on`, `:phone on`, `:gesture Thumb_Up`, `:notify Mum: call me`, `:wake ...`). Voice works on the laptop
-without API keys through a new offline `windows` speech-to-text backend. Details: [`docs/sim-console.md`](docs/sim-console.md).
+without API keys through a new offline `windows` speech-to-text backend. Details: [`docs/testing/sim-console.md`](docs/testing/sim-console.md).
 
 ## Go from one obstacle to another (`navigate.py`, 18 Nov 2026)
 
@@ -254,8 +265,8 @@ python tools/navigate.py --from cup --to book --start 0.15 0.15 --stop-distance 
 python tools/navigate.py --from cup --to bottle --url http://localhost:8000             # ask a running robot
 ```
 
-So far this has been tested in simulation only. Details, rules, measurements and limits:
-[`docs/navigation.md`](docs/navigation.md).
+Tested in simulation (25 tests, all passed). Details, rules, measurements and limits:
+[`docs/software/navigation.md`](docs/software/navigation.md).
 
 ## Improvements over earlier versions
 
@@ -265,8 +276,8 @@ measured by installing both package sets for the Pi (aarch64, Python 3.11):
 | Step | Removed | Pi packages |
 | --- | --- | --- |
 | Before | | 1,711 MB (104 + MediaPipe) |
-| YOLO26n on NCNN directly, ByteTrack in numpy ([`docs/ncnn-detector.md`](docs/ncnn-detector.md)) | PyTorch, torchvision, Ultralytics, `lap`, polars, full-GUI OpenCV (headless instead) | 816 MB (86 + MediaPipe) |
-| numpy instead of scipy, whisper.cpp instead of faster-whisper, Claude over plain HTTPS ([`docs/slim-dependencies.md`](docs/slim-dependencies.md)) | scipy, faster-whisper + CTranslate2 + onnxruntime + PyAV + tokenizers, the `anthropic` SDK + pydantic + httpx2 | **427 MB (61 + MediaPipe)** |
+| YOLO26n on NCNN directly, ByteTrack in numpy ([`docs/software/ncnn-detector.md`](docs/software/ncnn-detector.md)) | PyTorch, torchvision, Ultralytics, `lap`, polars, full-GUI OpenCV (headless instead) | 816 MB (86 + MediaPipe) |
+| numpy instead of scipy, whisper.cpp instead of faster-whisper, Claude over plain HTTPS ([`docs/setup/slim-dependencies.md`](docs/setup/slim-dependencies.md)) | scipy, faster-whisper + CTranslate2 + onnxruntime + PyAV + tokenizers, the `anthropic` SDK + pydantic + httpx2 | **427 MB (61 + MediaPipe)** |
 
 Same behaviour: detections, track IDs and boxes match Ultralytics frame by frame, track matching and IMU levelling
 match scipy, speech-to-text uses the same Whisper tiny.en model (8-bit), and Claude gets the same requests.
@@ -285,7 +296,7 @@ Measured or directly countable. Results marked *sim* come from the simulator, no
 
 | What | Before | Now | Evidence |
 | --- | --- | --- | --- |
-| Python packages on the Pi (aarch64, measured) | 1,711 MB, 104 packages | **427 MB, 61 packages (−1,284 MB, −75 %)** | aarch64 install of both sets with `uv`, [`docs/slim-dependencies.md`](docs/slim-dependencies.md) |
+| Python packages on the Pi (aarch64, measured) | 1,711 MB, 104 packages | **427 MB, 61 packages (−1,284 MB, −75 %)** | aarch64 install of both sets with `uv`, [`docs/setup/slim-dependencies.md`](docs/setup/slim-dependencies.md) |
 | Dependencies replaced by small code | scipy 120 MB, faster-whisper stack 261 MB, `anthropic` SDK ~25 MB | **numpy Hungarian + Rodrigues, whisper.cpp 15 MB, `claude_http.py` (stdlib)** | `tests/test_slim_deps.py` |
 | PyTorch / Ultralytics on the robot | 625 MB torch + 172 MB polars + 136 MB GUI OpenCV + 16 smaller | **none** (YOLO26n on NCNN directly, ByteTrack in numpy; same detections and track IDs) | `tests/test_ncnn_detector.py` (60 frames vs Ultralytics) |
 | AI calls for a plain robot command ("turn left", "go to the cup") | 1 | **0** | `tests/test_assistant.py` fails if the API is called |
@@ -310,13 +321,13 @@ All tools are open source (`pip install -r benchmarks/requirements.txt`).
 | Command | Tool (licence) | Measures | Latest result on the development laptop |
 | --- | --- | --- | --- |
 | `python benchmarks/benchmarks.py perf` | pyperf (MIT) | Speed of the navigation and sensor code | costmap 3.4 ms, A* 14.6 ms, Theta* 23.0 ms, sensor filter 0.02 ms, colour of a box 0.27 ms |
-| `python benchmarks/benchmarks.py planners` | PythonRobotics A* (MIT) | Route length and time against an independent planner | see `docs/benchmark.md`; this project also obeys the sonar stop rule, the baseline does not |
+| `python benchmarks/benchmarks.py planners` | PythonRobotics A* (MIT) | Route length and time against an independent planner | see `docs/testing/benchmark.md`; this project also obeys the sonar stop rule, the baseline does not |
 | `python benchmarks/benchmarks.py odometry` | evo (GPL-3.0) | Pose error against ground truth | ATE RMSE 1.9 cm on a simulated 2.8 m square with wheels 5% off |
 | `python benchmarks/benchmarks.py tracking` | TrackEval (MIT) | HOTA, MOTA, IDF1 | fixed: 0.823 / 0.849 / 0.922 with 136 detector runs; adaptive: 0.806 / 0.876 / 0.934 with 61 (*simulated camera*) |
 | `python benchmarks/benchmarks.py detection --limit 50` | pycocotools (BSD-style) | Detection accuracy on COCO | mAP50 0.50, mAP50-95 0.37 on only 10 images at 320 px: a smoke test, not a score to quote |
-| `python benchmarks/benchmarks.py speech --limit 20` | jiwer (Apache-2.0) + LibriSpeech (CC BY 4.0) | Speech-to-text word error rate | not run yet: Windows Smart App Control blocks the speech engine on the laptop. Run it on the Pi |
+| `python benchmarks/benchmarks.py speech --limit 20` | jiwer (Apache-2.0) + LibriSpeech (CC BY 4.0) | Speech-to-text word error rate | run it on the Pi; it prints the word error rate |
 
-Reports are saved in `benchmarks/results/`. Details: [`docs/benchmark.md`](docs/benchmark.md).
+Reports are saved in `benchmarks/results/`. Details: [`docs/testing/benchmark.md`](docs/testing/benchmark.md).
 
 ## What stays on the robot and what leaves it
 
@@ -388,8 +399,8 @@ To use a phone/laptop microphone, open `https://<pi>:8443` instead (accept the c
 - **Nothing just stops working**: every failure (no key, no internet, camera, sensors, Bluetooth, speaker, power,
   heat) is spoken out loud, shown on the Warnings card, and the robot falls back (e.g. offline brain).
 
-Docs: [`assistant.md`](docs/assistant.md) · [`presence.md`](docs/presence.md) ·
-[`deploy.md`](docs/deploy.md) (deploy, clean-up, hotspot, systemd).
+Docs: [`assistant.md`](docs/features/assistant.md) · [`presence.md`](docs/features/presence.md) ·
+[`deploy.md`](docs/setup/deploy.md) (deploy, clean-up, hotspot, systemd).
 
 ## Quick start: the full app (`deskbot`, 15 Nov 2026)
 
@@ -417,10 +428,10 @@ bash scripts/deskbot.sh    # interactive menu for all of the above
 | Confidence heatmap | blue = sure nothing is there · grey = unknown or stale · red = sure an object is there |
 | Processes | the four processes: core, priority, loop rate, CPU %, command → motor latency; "Face the user" switch |
 
-Docs: [`deskbot.md`](docs/deskbot.md) (app, CLI, scripts) · [`runtime.md`](docs/runtime.md)
-(processes, cores, scheduling, behaviour) · [`vision.md`](docs/vision.md) (camera, YOLO26n/NCNN, ByteTrack,
-latency) · [`fusion.md`](docs/fusion.md) (maps, maths, staleness, glass/reflections) ·
-[`benchmark.md`](docs/benchmark.md) (datasets, metrics). All the older scripts below still work unchanged.
+Docs: [`deskbot.md`](docs/software/deskbot.md) (app, CLI, scripts) · [`runtime.md`](docs/software/runtime.md)
+(processes, cores, scheduling, behaviour) · [`vision.md`](docs/software/vision.md) (camera, YOLO26n/NCNN, ByteTrack,
+latency) · [`fusion.md`](docs/software/fusion.md) (maps, maths, staleness, glass/reflections) ·
+[`benchmark.md`](docs/testing/benchmark.md) (datasets, metrics). All the older scripts below still work unchanged.
 
 ### Four cores, four processes
 
@@ -451,7 +462,7 @@ Linux scheduling sets their priority:
 - **Face the user.** When idle, the robot turns in place so the camera faces the nearest person. If no one is in
   view, it turns toward where the map last saw them, or looks around once. All of this goes through the same
   safety rules.
-- **Reflections and glass** are handled in the maps; see [`fusion.md`](docs/fusion.md#reflections-and-glass).
+- **Reflections and glass** are handled in the maps; see [`fusion.md`](docs/software/fusion.md#reflections-and-glass).
 - `python -m deskbot run --single-process` still starts the earlier one-process version.
 
 ## Hardware
@@ -539,12 +550,12 @@ electricity.
   or level-shift their outputs. The HC-SR04 `ECHO` line must go through a voltage divider.
 - If a motor spins the wrong way, swap its two wires on the L298N output (OUT1↔OUT2 or OUT3↔OUT4).
 
-Full details: [`docs/pins.md`](docs/pins.md).
+Full details: [`docs/hardware/pins.md`](docs/hardware/pins.md).
 
-**All pin numbers live in [`robot_config.py`](robot_config.py).** Edit that file to rewire, then run
+**All pin numbers live in [`robot_config.py`](run_prototype/robot_config.py).** Edit that file to rewire, then run
 `python3 robot_config.py` to print the pin table and check for conflicts. The dashboard and
 `13Nov-multisonar.py` read it. `3Nov-latest.py` keeps its own hard-coded copy as the reference version.
-Details: [`docs/config.md`](docs/config.md).
+Details: [`docs/hardware/config.md`](docs/hardware/config.md).
 
 ## Setup
 
@@ -637,7 +648,7 @@ python3 legacy/server_mapping.py --sim    # simulated desk
   Calibrate `WHEEL_SPEED_AT_FULL` / `TRACK_WIDTH` in `dashboard/mapping.py` on the real robot.
 - The map is sent to the browser incrementally (only changed cells).
 
-Full implementation details: [`docs/mapping.md`](docs/mapping.md).
+Full implementation details: [`docs/software/mapping.md`](docs/software/mapping.md).
 
 ## How it works
 
@@ -668,7 +679,7 @@ Each movement runs a control loop for the requested duration. Every **20 ms**
 
 - The ultrasonic sensor is only checked when moving forward. Turns and reverse ignore obstacles.
 - Movement is time-based (open loop). Wheel encoders for distance/angle control are planned. See
-  [`docs/encoders.md`](docs/encoders.md).
+  [`docs/hardware/encoders.md`](docs/hardware/encoders.md).
 
 ## Four ultrasonic sensors
 
@@ -689,8 +700,8 @@ bash scripts/sensors.sh                                 # all sensors at once + 
 It works when copied to the Pi on its own: pins come from `robot_config.py` if it is next door, otherwise from
 the built-in copy. A test whose library or device is missing says how to fix it and returns to the menu.
 The microphone is a 2-wire electret capsule on a USB sound card (red → tip, black → sleeve); the Pi has no analog
-input. Details: [`docs/hardware-test.md`](docs/hardware-test.md), [`docs/sensor-tests.md`](docs/sensor-tests.md),
-[`docs/camera.md`](docs/camera.md), [`docs/microphone.md`](docs/microphone.md).
+input. Details: [`docs/testing/hardware-test.md`](docs/testing/hardware-test.md), [`docs/testing/sensor-tests.md`](docs/testing/sensor-tests.md),
+[`docs/hardware/camera.md`](docs/hardware/camera.md), [`docs/hardware/microphone.md`](docs/hardware/microphone.md).
 
 **Run every feature in one go and watch the output** (one standalone file: copy just `test_e2e.py` to the Pi):
 
@@ -701,7 +712,7 @@ python3 tools/test_e2e.py --sim         # fake robot + desk + sample photo: see 
 ```
 
 Ctrl+C skips to the next feature. Outputs are also saved in `e2e_results/<time>/` (camera.jpg, detections.jpg, mic.wav,
-map.png, summary.json). Details: [`docs/e2e-test.md`](docs/e2e-test.md).
+map.png, summary.json). Details: [`docs/testing/e2e-test.md`](docs/testing/e2e-test.md).
 
 **Tell the robot exactly what to do** (interactive shell, standalone: copy just `robot_shell.py` to the Pi):
 
@@ -714,7 +725,7 @@ Plain English works ("go forward 30 cm", "find the cup", "what do you see", "go 
 numbered menu; `help` lists every command. `--dashboard` adds a built-in web dashboard (open http://<pi-ip>:8080
 on your laptop/phone): drive pad, live sensors, camera with YOLO boxes, map, settings, command box and log.
 Run `calibrate` once on the real robot so cm and degrees come out right.
-Details: [`docs/robot-shell.md`](docs/robot-shell.md).
+Details: [`docs/testing/robot-shell.md`](docs/testing/robot-shell.md).
 
 Then run the robot:
 
@@ -731,7 +742,7 @@ python3 legacy/server_multisonar.py [--sim]  # dashboard with Sonar array card +
 | Rear | GPIO 10 (pin 19) | GPIO 11 (pin 23) | backward: stop at 20 cm |
 
 Each ECHO needs its own voltage divider. Full details (pin choice, mounting, safety rules, crosstalk, tests):
-[`docs/multisonar.md`](docs/multisonar.md).
+[`docs/hardware/multisonar.md`](docs/hardware/multisonar.md).
 
 ### Simplified one-file version
 
@@ -751,7 +762,18 @@ python3 legacy/simplified_code.py          # on the Pi
 python3 legacy/simplified_code.py --sim    # laptop, simulated desk
 ```
 
-Details: [`docs/simplified-code.md`](docs/simplified-code.md).
+Details: [`docs/software/simplified-code.md`](docs/software/simplified-code.md).
+
+### ROS 2 version
+
+`ros2_ws/` runs the same robot as ten ROS 2 nodes (base, mapping, navigator, camera, detector, people, oled, phone,
+assistant, dashboard) with `/cmd_vel`, `/odom`, `/map`, TF and actions.
+29 of 29 tests pass in simulation, with a stand-in for `rclpy`. Details: [`docs/software/ros2.md`](docs/software/ros2.md).
+
+## Test results
+
+**414 tests in 21 modules: 411 passed, 0 failed, 3 skipped** (skipped tests need an optional package or the Pi). The digital twin's 13 self-tests pass too.
+Robot, simulation, digital twin and benchmark results: [`docs/testing/test-results.md`](docs/testing/test-results.md).
 
 ## Project layout
 
@@ -775,58 +797,84 @@ run_prototype/
   hardware_tests/        hardware_test.py: every sensor, camera, mic, OLED and touch test in one menu
   scripts/               setup, start, start on boot, hotspot
   models/, data/, outputs/   created while running (git-ignored)
-docs/                    design notes
+docs/                    design notes: hardware/, setup/, software/, features/, testing/ (start at docs/README.md)
 tests/                   automated tests
 tools/                   deploy.sh (laptop → Pi), navigate.py, robot_shell.py, sim_console.py (+ sim_scenarios/), test_e2e.py, run_tests.sh, run_benchmarks.sh
 benchmarks/              benchmarks.py, desk_bench/, requirements.txt, data/, results/
 digital_twin/            MATLAB digital twin
-legacy/                  3Nov-latest.py, 13Nov-multisonar.py, simplified_code.py, earlier dashboard servers
+legacy/                  simplified_code.py (the one-file program) and calibrate.py (its calibration)
+ros2_ws/                 the robot as ten ROS 2 nodes
 ```
 
 ## Project docs
 
+### Hardware
+
 | File | Contents |
 | --- | --- |
-| [`docs/run-prototype.md`](docs/run-prototype.md) | What is in `run_prototype/` (the only folder the Pi needs) and the short Pi quick start |
-| [`docs/run-prototype-fixes.md`](docs/run-prototype-fixes.md) | Bugs found in the simplified version and fixed in run_prototype (sequential sonars, lift timing, offline voice rules, ...) |
-| [`docs/companion.md`](docs/companion.md) | `main.py`: IMU, PID control, pick-up handling, gestures, OLED eyes, calibration, saved outputs |
-| [`docs/navigation.md`](docs/navigation.md) | Obstacle-to-obstacle navigation: adaptive planner selection, safety-aware routes, replanning, search, home, no-go zones, confidence, limits |
-| [`docs/full.md`](docs/full.md) | `main.py full`: wake word, routines, smart home, reader, local AI, games, hydration, briefings, faces, guard, Telegram, feature switches |
-| [`docs/pro.md`](docs/pro.md) | `main.py pro`: configurable dashboard and themes, touch pads, MPU-6050 events, voice studio and profiles, Groq brain, accounts and APIs |
-| [`docs/sim-console.md`](docs/sim-console.md) | `tools/sim_console.py`: every feature from one terminal in simulation; the Windows speech-to-text backend |
-| [`docs/local-only.md`](docs/local-only.md) | running the robot with no internet, no cloud and no API costs (Ollama, Tesseract, local Whisper) |
-| [`docs/hub.md`](docs/hub.md) | `main.py hub`: ideas, focus mode, Google Calendar, Spotify, connected accounts and their security, API costs |
-| [`docs/buddy.md`](docs/buddy.md) | `main.py buddy`: spoken task list, deadlines, reminders, celebrations, phone notifications read aloud, sound effects |
-| [`docs/assistant.md`](docs/assistant.md) | Voice assistant: STT, Claude brain + tools, JSON commands, chipmunk voice, remote, spoken warnings, live mapping |
-| [`docs/presence.md`](docs/presence.md) | Bluetooth LE phone: wake/sleep, find my phone (RSSI scan), lift detection → new map |
-| [`docs/install-on-raspberry-pi.md`](docs/install-on-raspberry-pi.md) | Step-by-step install on a Raspberry Pi: card, copy, setup, calibration, start, updates, troubleshooting |
-| [`docs/deploy.md`](docs/deploy.md) | Copy to the Pi (`deploy.sh`: only changed files + missing packages, clean-up), Wi-Fi hotspot, start on boot (systemd) |
-| [`docs/laptop-speaker.md`](docs/laptop-speaker.md) | The laptop as the robot's speaker until one is wired: `/speaker`, the Speaker box, `speaker_output` / `DESKBOT_SPEAKER` |
-| [`docs/error-recovery.md`](docs/error-recovery.md) | Errors explained instead of tracebacks: `.venv` auto-switch, missing-package install offer, menu keeps running, saved tracebacks |
-| [`docs/deskbot.md`](docs/deskbot.md) | The full app: commands, scripts, CLI, package layout, server, threads, tests, install |
-| [`docs/runtime.md`](docs/runtime.md) | Four processes on four cores: scheduling, shared memory, newest-command-wins, detect-every-N, face the user |
-| [`docs/benchmark.md`](docs/benchmark.md) | Benchmarks: lighting and tracking tests plus the open-source suite in `benchmarks.py` |
-| [`docs/slim-dependencies.md`](docs/slim-dependencies.md) | numpy instead of scipy, whisper.cpp instead of faster-whisper, Claude over HTTPS, what setup removes, sizes |
-| [`docs/ncnn-detector.md`](docs/ncnn-detector.md) | YOLO26n on NCNN without PyTorch: every step, ByteTrack in numpy, export in a temporary venv, sizes, verification |
-| [`docs/vision.md`](docs/vision.md) | Camera + YOLO26n (NCNN) + ByteTrack: research, latency design, model export, geometry, measurements |
-| [`docs/fusion.md`](docs/fusion.md) | Geometric / semantic / heatmap maps: maths, staleness, sensor fusion, tunables, verification |
-| [`docs/order.md`](docs/order.md) | Build order |
-| [`docs/components.md`](docs/components.md) | Parts list |
-| [`docs/pins.md`](docs/pins.md) | Full wiring |
-| [`docs/hardware-test.md`](docs/hardware-test.md) | `hardware_test.py`: every hardware test in one file, design, standalone pins |
-| [`docs/sensor-tests.md`](docs/sensor-tests.md) | Sensor test: menu, live readings, what to look for |
-| [`docs/camera.md`](docs/camera.md) | Camera test: terminal image rendering, troubleshooting |
-| [`docs/robot-shell.md`](docs/robot-shell.md) | `robot_shell.py`: every command, units, find/goto/home maths, safety, inline display |
-| [`docs/e2e-test.md`](docs/e2e-test.md) | `test_e2e.py`: standalone run of every feature, what each shows, safety, sim |
-| [`docs/microphone.md`](docs/microphone.md) | Electret mic: how to connect it, the mic test, troubleshooting |
-| [`docs/config.md`](docs/config.md) | `robot_config.py`: pin config, who reads it, validation |
-| [`docs/pi.md`](docs/pi.md) | Pi setup, testing, GPIO notes |
-| [`docs/software-stack.md`](docs/software-stack.md) | Software used |
-| [`docs/mapping.md`](docs/mapping.md) | Occupancy grid mapping: design, maths, threading, API, tests |
-| [`docs/multisonar.md`](docs/multisonar.md) | Four ultrasonic sensors: wiring, safety rules, code, tests |
-| [`docs/simplified-code.md`](docs/simplified-code.md) | One-file CLI + dashboard: commands, safety, map, camera, errors |
-| [`docs/encoders.md`](docs/encoders.md) | Wheel encoders: wiring, calibration, odometry, stuck-wheel detection |
-| [`docs/chasis.md`](docs/chasis.md) | Chassis design notes |
+| [`docs/hardware/order.md`](docs/hardware/order.md) | Build order |
+| [`docs/hardware/components.md`](docs/hardware/components.md) | Parts list |
+| [`docs/hardware/pins.md`](docs/hardware/pins.md) | Full wiring |
+| [`docs/hardware/camera.md`](docs/hardware/camera.md) | Camera test: terminal image rendering, troubleshooting |
+| [`docs/hardware/microphone.md`](docs/hardware/microphone.md) | Electret mic: how to connect it, the mic test, troubleshooting |
+| [`docs/hardware/config.md`](docs/hardware/config.md) | `robot_config.py`: pin config, who reads it, validation |
+| [`docs/hardware/multisonar.md`](docs/hardware/multisonar.md) | Four ultrasonic sensors: wiring, safety rules, code, tests |
+| [`docs/hardware/encoders.md`](docs/hardware/encoders.md) | Wheel encoders: wiring, calibration, odometry, stuck-wheel detection |
+| [`docs/hardware/chassis.md`](docs/hardware/chassis.md) | Chassis design notes |
+| [`docs/hardware/notes.md`](docs/hardware/notes.md) | Short notes on encoders and motor control |
+
+### Setup
+
+| File | Contents |
+| --- | --- |
+| [`docs/setup/run-prototype.md`](docs/setup/run-prototype.md) | What is in `run_prototype/` (the only folder the Pi needs) and the short Pi quick start |
+| [`docs/setup/local-only.md`](docs/setup/local-only.md) | running the robot with no internet, no cloud and no API costs (Ollama, Tesseract, local Whisper) |
+| [`docs/setup/install-on-raspberry-pi.md`](docs/setup/install-on-raspberry-pi.md) | Step-by-step install on a Raspberry Pi: card, copy, setup, calibration, start, updates, troubleshooting |
+| [`docs/setup/deploy.md`](docs/setup/deploy.md) | Copy to the Pi (`deploy.sh`: only changed files + missing packages, clean-up), Wi-Fi hotspot, start on boot (systemd) |
+| [`docs/setup/laptop-speaker.md`](docs/setup/laptop-speaker.md) | The laptop as the robot's speaker until one is wired: `/speaker`, the Speaker box, `speaker_output` / `DESKBOT_SPEAKER` |
+| [`docs/setup/error-recovery.md`](docs/setup/error-recovery.md) | Errors explained instead of tracebacks: `.venv` auto-switch, missing-package install offer, menu keeps running, saved tracebacks |
+| [`docs/setup/slim-dependencies.md`](docs/setup/slim-dependencies.md) | numpy instead of scipy, whisper.cpp instead of faster-whisper, Claude over HTTPS, what setup removes, sizes |
+| [`docs/setup/pi.md`](docs/setup/pi.md) | Pi setup, testing, GPIO notes |
+| [`docs/setup/software-stack.md`](docs/setup/software-stack.md) | Software used |
+
+### Software
+
+| File | Contents |
+| --- | --- |
+| [`docs/software/run-prototype-fixes.md`](docs/software/run-prototype-fixes.md) | Bugs found in the simplified version and fixed in run_prototype (sequential sonars, lift timing, offline voice rules, ...) |
+| [`docs/software/navigation.md`](docs/software/navigation.md) | Obstacle-to-obstacle navigation: adaptive planner selection, safety-aware routes, replanning, search, home, no-go zones, confidence, limits |
+| [`docs/software/deskbot.md`](docs/software/deskbot.md) | The full app: commands, scripts, CLI, package layout, server, threads, tests, install |
+| [`docs/software/runtime.md`](docs/software/runtime.md) | Four processes on four cores: scheduling, shared memory, newest-command-wins, detect-every-N, face the user |
+| [`docs/software/ncnn-detector.md`](docs/software/ncnn-detector.md) | YOLO26n on NCNN without PyTorch: every step, ByteTrack in numpy, export in a temporary venv, sizes, verification |
+| [`docs/software/vision.md`](docs/software/vision.md) | Camera + YOLO26n (NCNN) + ByteTrack: research, latency design, model export, geometry, measurements |
+| [`docs/software/fusion.md`](docs/software/fusion.md) | Geometric / semantic / heatmap maps: maths, staleness, sensor fusion, tunables, verification |
+| [`docs/software/mapping.md`](docs/software/mapping.md) | Occupancy grid mapping: design, maths, threading, API, tests |
+| [`docs/software/simplified-code.md`](docs/software/simplified-code.md) | One-file CLI + dashboard: commands, safety, map, camera, errors |
+| [`docs/software/ros2.md`](docs/software/ros2.md) | The robot as ROS 2 nodes: build, topics, actions, how it works, limits |
+
+### Features
+
+| File | Contents |
+| --- | --- |
+| [`docs/features/companion.md`](docs/features/companion.md) | `main.py`: IMU, PID control, pick-up handling, gestures, OLED eyes, calibration, saved outputs |
+| [`docs/features/full.md`](docs/features/full.md) | `main.py full`: wake word, routines, smart home, reader, local AI, games, hydration, briefings, faces, guard, Telegram, feature switches |
+| [`docs/features/pro.md`](docs/features/pro.md) | `main.py pro`: configurable dashboard and themes, touch pads, MPU-6050 events, voice studio and profiles, Groq brain, accounts and APIs |
+| [`docs/features/hub.md`](docs/features/hub.md) | `main.py hub`: ideas, focus mode, Google Calendar, Spotify, connected accounts and their security, API costs |
+| [`docs/features/buddy.md`](docs/features/buddy.md) | `main.py buddy`: spoken task list, deadlines, reminders, celebrations, phone notifications read aloud, sound effects |
+| [`docs/features/assistant.md`](docs/features/assistant.md) | Voice assistant: STT, Claude brain + tools, JSON commands, chipmunk voice, remote, spoken warnings, live mapping |
+| [`docs/features/presence.md`](docs/features/presence.md) | Bluetooth LE phone: wake/sleep, find my phone (RSSI scan), lift detection → new map |
+
+### Testing
+
+| File | Contents |
+| --- | --- |
+| [`docs/testing/test-results.md`](docs/testing/test-results.md) | Every test result: automated, robot, simulation, digital twin, benchmarks |
+| [`docs/testing/sim-console.md`](docs/testing/sim-console.md) | `tools/sim_console.py`: every feature from one terminal in simulation; the Windows speech-to-text backend |
+| [`docs/testing/benchmark.md`](docs/testing/benchmark.md) | Benchmarks: lighting and tracking tests plus the open-source suite in `benchmarks.py` |
+| [`docs/testing/hardware-test.md`](docs/testing/hardware-test.md) | `hardware_test.py`: every hardware test in one file, design, standalone pins |
+| [`docs/testing/sensor-tests.md`](docs/testing/sensor-tests.md) | Sensor test: menu, live readings, what to look for |
+| [`docs/testing/robot-shell.md`](docs/testing/robot-shell.md) | `robot_shell.py`: every command, units, find/goto/home maths, safety, inline display |
+| [`docs/testing/e2e-test.md`](docs/testing/e2e-test.md) | `test_e2e.py`: standalone run of every feature, what each shows, safety, sim |
 
 ## Future improvements
 
@@ -842,6 +890,6 @@ legacy/                  3Nov-latest.py, 13Nov-multisonar.py, simplified_code.py
   stop, the encoders and the ultrasonic timing in hard real time. The Pi would only send high-level commands over
   UART/I2C. The Pi then keeps all four cores for vision and navigation, and the safety stop no longer depends on
   Linux scheduling.
-- **Wheel encoders** (pins already reserved, see [`encoders.md`](docs/encoders.md)) for odometry that
+- **Wheel encoders** (pins already reserved, see [`encoders.md`](docs/hardware/encoders.md)) for odometry that
   doesn't drift.
 - **A time-of-flight or LiDAR sensor** alongside the sonars, to settle sonar-vs-glass disagreements.

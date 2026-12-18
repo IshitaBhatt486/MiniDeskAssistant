@@ -32,7 +32,7 @@ CATALOG = [
     ("ai_brain", "Claude AI brain", "Talking", "Understands anything you say, uses tools, picks moods and sounds.",
      ["what's the weather in Delhi?", "tell me a joke", "what do you see?"], "Assistant card", True, True),
     ("local_llm", "Local AI brain (Ollama)", "Talking", "A model on the robot or your laptop answers when Claude is off or missing. Free and private.",
-     ["(anything; used when Claude isn't)"], "Features card · docs/local-only.md", False, True),
+     ["(anything; used when Claude isn't)"], "Features card · docs/setup/local-only.md", False, True),
     ("wake_word", "\"Hey Pip\" wake word", "Talking", "Say the robot's name to talk, no button. Recognised on the robot (Vosk), nothing streamed.",
      ["hey pip, what time is it?", "hey pip ... turn left"], "Wake word card", False, True),
     ("sound_effects", "Sound effects and motifs", "Talking", "The AI's sound field (ta-da, rimshot, ...) and the robot's state tunes.",

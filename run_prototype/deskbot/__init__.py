@@ -15,7 +15,7 @@ Layout:
 
 The older entry points (3Nov-latest.py, 13Nov-multisonar.py, dashboard/server*.py, test_*.py) are
 unchanged and still work. This package re-uses their robot/safety code instead of copying it.
-Docs: docs/deskbot.md, vision.md, fusion.md
+Docs: docs/software/deskbot.md, vision.md, fusion.md
 """
 
 import sys

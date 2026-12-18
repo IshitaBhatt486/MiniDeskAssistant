@@ -36,7 +36,7 @@ class VisionResult:
         return (self.t_done - self.t_capture) * 1000
 
 
-# BGR colours for boxes, fixed order (validated categorical palette, see docs/vision.md)
+# BGR colours for boxes, fixed order (validated categorical palette, see docs/software/vision.md)
 BOX_COLORS = [(214, 120, 42), (52, 104, 235), (122, 175, 27), (0, 161, 237), (164, 123, 232), (0, 131, 0), (214, 80, 98), (72, 73, 227)]
 
 

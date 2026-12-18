@@ -18,7 +18,7 @@ Extra routes on top of assistant/app.py:
     POST /api/companion/zero-heading  {}
     POST /api/sim/gesture             {"gesture": "Thumb_Up"}              (simulation)
 
-Design: docs/companion.md
+Design: docs/features/companion.md
 """
 
 from __future__ import annotations
