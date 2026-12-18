@@ -1,0 +1,11 @@
+# Drive or turn, and wait for the end. Give distance_m, or angle_deg, or seconds.
+string direction            # forward, backward, left, right
+float64 distance_m
+float64 angle_deg
+float64 seconds
+---
+bool success
+string message
+---
+float64 travelled_m
+float64 turned_deg

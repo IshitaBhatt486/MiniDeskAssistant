@@ -1,0 +1,9 @@
+# Drive to something on the map: an object label ("cup"), "home", or "scan" for one look all around.
+string target
+bool face_only              # only look for it and turn to face it
+---
+bool success
+string message
+---
+string step
+float64 distance_m          # straight line to the goal, -1 while it is not known
